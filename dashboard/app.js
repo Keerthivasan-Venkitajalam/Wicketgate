@@ -190,6 +190,18 @@ function tables() {
   }).join('') || '<tr><td class="empty">Nothing yet.</td></tr>';
 }
 
+function decoys() {
+  const d = state.decoys;
+  const served = Object.values(d.served).reduce((a, n) => a + n, 0);
+  $('decoy-summary').innerHTML = served
+    ? `${nf.format(served)} decoy${served === 1 ? '' : 's'} served, ${d.caught ? `<b class="bad">${nf.format(d.caught)} attacker${d.caught === 1 ? '' : 's'} caught</b> using one` : 'none reused yet'}.`
+    : 'No decoys served yet.';
+  $('decoy-leaks').hidden = !d.leaks.length;
+  $('decoy-ok').hidden = !!d.leaks.length;
+  if (d.leaks.length) $('decoy-leaks').innerHTML = `Your site itself answers at these paths — nobody needs to crawl for this, it is already public: ${d.leaks.map(([p, s]) => `<span class="path">${esc(p)}</span> (${s})`).join(', ')}`;
+  $('decoy-recent').innerHTML = d.recent.map((e) => `<tr><td>${esc(e.kind)}</td><td class="path">${esc(e.path)}</td><td class="n soft">${time((Date.now() / 1000 - e.at) * 1000)} ago</td></tr>`).join('') || '<tr><td class="empty" colspan="3">No decoy has been hit yet.</td></tr>';
+}
+
 /* The gate itself: one dot per request. */
 const still = matchMedia('(prefers-reduced-motion: reduce)');
 const dots = [];
@@ -307,6 +319,7 @@ async function tick() {
   rateChart();
   latencyChart();
   tables();
+  decoys();
   feed();
   if (still.matches) draw(performance.now());
   setTimeout(tick, 1000);
