@@ -190,6 +190,17 @@ function tables() {
   }).join('') || '<tr><td class="empty">Nothing yet.</td></tr>';
 }
 
+function cache() {
+  const c = state.cache;
+  $('cache-card').hidden = !c;
+  if (!c) return;
+  const total = c.hits + c.stale_hits + c.misses;
+  $('cache-summary').textContent = total ? `${pct((c.hits + c.stale_hits) / total)} served without asking your site` : 'Nothing asked for yet.';
+  const used = c.budget_bytes ? c.used_bytes / c.budget_bytes : 0;
+  $('cache-level').style.width = `${Math.min(100, used * 100).toFixed(1)}%`;
+  $('cache-used').textContent = `${nf.format(c.entries)} page${c.entries === 1 ? '' : 's'} held, ${pct(used)} of the budget`;
+}
+
 function decoys() {
   const d = state.decoys;
   const served = Object.values(d.served).reduce((a, n) => a + n, 0);
@@ -319,6 +330,7 @@ async function tick() {
   rateChart();
   latencyChart();
   tables();
+  cache();
   decoys();
   feed();
   if (still.matches) draw(performance.now());
