@@ -1,0 +1,358 @@
+//! The compiled program, spoken to over plain sockets.
+
+use std::io::{BufRead, BufReader, Read, Write};
+use std::net::{SocketAddr, TcpListener, TcpStream};
+use std::process::{Child, Command, Stdio};
+use std::sync::mpsc::{Receiver, channel};
+use std::thread;
+use std::time::{Duration, Instant};
+
+const CHROME: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36";
+
+fn free_port() -> SocketAddr {
+    TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap()
+}
+
+struct Gate {
+    child: Child,
+    at: SocketAddr,
+    dashboard: SocketAddr,
+}
+
+impl Drop for Gate {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+fn gate(site: SocketAddr, settings: &str) -> Gate {
+    let (at, dashboard) = (free_port(), free_port());
+    let file = std::env::temp_dir().join(format!("wicketgate-{}-{}.toml", std::process::id(), at.port()));
+    std::fs::write(
+        &file,
+        format!("listen = \"{at}\"\nupstream = \"http://{site}\"\ndashboard = \"{dashboard}\"\nfetch_lists = false\nsigned_agents = []\n{settings}"),
+    )
+    .unwrap();
+    let child = Command::new(env!("CARGO_BIN_EXE_wicketgate"))
+        .args(["run", "--config"])
+        .arg(&file)
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    let start = Instant::now();
+    while TcpStream::connect(at).is_err() {
+        assert!(start.elapsed() < Duration::from_secs(10), "did not start");
+        thread::sleep(Duration::from_millis(20));
+    }
+    let _ = std::fs::remove_file(file);
+    Gate { child, at, dashboard }
+}
+
+/// What the site received, and the socket to answer on.
+struct Hit {
+    head: String,
+    stream: BufReader<TcpStream>,
+}
+
+impl Hit {
+    fn header(&self, name: &str) -> Vec<String> {
+        self.head.lines().filter_map(|l| l.split_once(':')).filter(|(k, _)| k.eq_ignore_ascii_case(name)).map(|(_, v)| v.trim().to_owned()).collect()
+    }
+    fn reply(&mut self, text: &str) {
+        self.stream.get_mut().write_all(text.as_bytes()).unwrap();
+    }
+}
+
+fn head(stream: &mut BufReader<TcpStream>) -> Option<String> {
+    let mut out = String::new();
+    loop {
+        let mut line = String::new();
+        if stream.read_line(&mut line).ok()? == 0 {
+            return None;
+        }
+        if line == "\r\n" {
+            return Some(out);
+        }
+        out.push_str(&line);
+    }
+}
+
+/// A site that hands every connection's first request to the test.
+fn site() -> (SocketAddr, Receiver<Hit>) {
+    let l = TcpListener::bind("127.0.0.1:0").unwrap();
+    let at = l.local_addr().unwrap();
+    let (tx, rx) = channel();
+    thread::spawn(move || {
+        for s in l.incoming().flatten() {
+            let tx = tx.clone();
+            thread::spawn(move || {
+                s.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
+                let mut stream = BufReader::new(s);
+                if let Some(head) = head(&mut stream) {
+                    let _ = tx.send(Hit { head, stream });
+                }
+            });
+        }
+    });
+    (at, rx)
+}
+
+/// A site that answers everything with `reply` after `ms`, one request per connection.
+fn simple_site(ms: u64, reply: &'static str) -> SocketAddr {
+    let (at, hits) = site();
+    thread::spawn(move || {
+        for mut h in hits {
+            thread::spawn(move || {
+                thread::sleep(Duration::from_millis(ms));
+                let _ = h.stream.get_mut().write_all(reply.as_bytes());
+            });
+        }
+    });
+    at
+}
+
+const OK: &str = "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: 2\r\nConnection: close\r\n\r\nhi";
+
+fn open(at: SocketAddr, request: &str) -> BufReader<TcpStream> {
+    let mut s = TcpStream::connect(at).unwrap();
+    s.set_read_timeout(Some(Duration::from_secs(20))).unwrap();
+    s.write_all(request.as_bytes()).unwrap();
+    BufReader::new(s)
+}
+
+fn ask(at: SocketAddr, request: &str) -> (String, String) {
+    let mut s = open(at, request);
+    let h = head(&mut s).unwrap_or_default();
+    let mut body = Vec::new();
+    let _ = s.read_to_end(&mut body);
+    (h, String::from_utf8_lossy(&body).into_owned())
+}
+
+fn get(path: &str, extra: &str) -> String {
+    format!("GET {path} HTTP/1.1\r\nHost: site.example\r\nUser-Agent: {CHROME}\r\nAccept: text/html\r\nConnection: close\r\n{extra}\r\n")
+}
+
+fn wait_for(rx: &Receiver<Hit>) -> Hit {
+    rx.recv_timeout(Duration::from_secs(10)).expect("the site was asked")
+}
+
+#[test]
+fn the_site_sees_a_clean_request() {
+    let (at, hits) = site();
+    let g = gate(at, "");
+    let mut s = open(
+        g.at,
+        "GET /a%20b/../c?x=%2F HTTP/1.1\r\nHost: Site.example:81\r\nCookie: a=1; wicket=junk\r\nConnection: close, X-Hop\r\nX-Hop: 1\r\n\
+         X-Forwarded-For: 203.0.113.9\r\nX-Forwarded-Proto: https\r\nProxy-Authorization: secret\r\n\r\n",
+    );
+    let mut h = wait_for(&hits);
+    assert!(h.head.starts_with("GET /a%20b/../c?x=%2F HTTP/1.1\r\n"), "the address arrives untouched: {}", h.head);
+    assert_eq!(h.header("host"), ["Site.example:81"]);
+    assert_eq!(h.header("cookie"), ["a=1"]);
+    assert_eq!(h.header("x-forwarded-for"), ["203.0.113.9, 127.0.0.1"]);
+    assert_eq!(h.header("x-forwarded-proto"), ["https"]);
+    assert!(h.header("x-hop").is_empty() && h.header("proxy-authorization").is_empty(), "{}", h.head);
+    h.reply("HTTP/1.1 404 Not Found\r\nSet-Cookie: s=1\r\nSet-Cookie: t=2\r\nContent-Length: 4\r\nX-Site: yes\r\n\r\ngone");
+    let answer = head(&mut s).unwrap();
+    assert!(answer.starts_with("HTTP/1.1 404") && answer.to_lowercase().contains("x-site: yes"), "{answer}");
+    assert_eq!(answer.to_lowercase().matches("set-cookie").count(), 2);
+}
+
+#[test]
+fn a_stranger_cannot_claim_another_address() {
+    let (at, hits) = site();
+    let g = gate(at, "trusted_proxies = [\"10.9.9.9\"]\n");
+    let _s = open(g.at, &get("/", "X-Forwarded-For: 8.8.8.8\r\nX-Forwarded-Proto: https\r\n"));
+    let h = wait_for(&hits);
+    assert_eq!(h.header("x-forwarded-for"), ["127.0.0.1"]);
+    assert_eq!(h.header("x-forwarded-proto"), ["http"]);
+}
+
+#[test]
+fn answers_are_streamed_not_stored() {
+    let (at, hits) = site();
+    let g = gate(at, "");
+    let mut s = open(g.at, &get("/events", ""));
+    let mut h = wait_for(&hits);
+    h.reply("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nTransfer-Encoding: chunked\r\n\r\n5\r\nfirst\r\n");
+    head(&mut s).unwrap();
+    // The first piece arrives while the site has not finished.
+    let mut seen = String::new();
+    while !seen.contains("first") {
+        let mut b = [0; 1];
+        s.read_exact(&mut b).unwrap();
+        seen.push(b[0] as char);
+    }
+    h.reply("4\r\nlast\r\n0\r\n\r\n");
+    s.read_to_string(&mut seen).unwrap();
+    assert!(seen.contains("last"));
+}
+
+#[test]
+fn large_uploads_and_downloads_arrive_whole() {
+    let (at, hits) = site();
+    let g = gate(at, "");
+    let size = 6_000_000;
+    let mut s = open(g.at, &format!("POST /up HTTP/1.1\r\nHost: a\r\nContent-Length: {size}\r\nConnection: close\r\n\r\n"));
+    let mut writer = s.get_ref().try_clone().unwrap();
+    let sent: Vec<u8> = (0..size).map(|i| (i % 251) as u8).collect();
+    let copy = sent.clone();
+    thread::spawn(move || writer.write_all(&copy).unwrap());
+    let mut h = wait_for(&hits);
+    let mut got = vec![0; size];
+    h.stream.read_exact(&mut got).unwrap();
+    assert!(got == sent, "upload differs");
+    h.reply(&format!("HTTP/1.1 200 OK\r\nContent-Length: {size}\r\n\r\n"));
+    let back = got.clone();
+    let mut w = h.stream.get_ref().try_clone().unwrap();
+    thread::spawn(move || w.write_all(&back).unwrap());
+    head(&mut s).unwrap();
+    let mut down = vec![0; size];
+    s.read_exact(&mut down).unwrap();
+    assert!(down == sent, "download differs");
+}
+
+#[test]
+fn websockets_pass_through() {
+    let (at, hits) = site();
+    let g = gate(at, "mode = \"protect\"\n");
+    let mut s = open(g.at, "GET /ws HTTP/1.1\r\nHost: a\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Key: k\r\n\r\n");
+    let mut h = wait_for(&hits);
+    assert_eq!(h.header("upgrade"), ["websocket"]);
+    h.reply("HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n");
+    let answer = head(&mut s).unwrap();
+    assert!(answer.starts_with("HTTP/1.1 101") && answer.to_lowercase().contains("upgrade: websocket"), "{answer}");
+    s.get_mut().write_all(b"ping").unwrap();
+    let mut b = [0; 4];
+    h.stream.read_exact(&mut b).unwrap();
+    assert_eq!(&b, b"ping");
+    h.reply("pong");
+    s.read_exact(&mut b).unwrap();
+    assert_eq!(&b, b"pong");
+}
+
+#[test]
+fn when_a_visitor_leaves_the_site_can_stop() {
+    let (at, hits) = site();
+    let g = gate(at, "");
+    let s = open(g.at, &get("/slow", ""));
+    let mut h = wait_for(&hits);
+    drop(s);
+    h.stream.get_ref().set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+    let mut b = [0; 1];
+    // End of the connection, or a reset. A timeout would mean the proxy still waits.
+    match h.stream.read(&mut b) {
+        Ok(0) => {}
+        Err(e) if e.kind() == std::io::ErrorKind::ConnectionReset || e.kind() == std::io::ErrorKind::ConnectionAborted => {}
+        other => panic!("still connected: {other:?}"),
+    }
+}
+
+#[test]
+fn a_site_that_is_down_gets_a_page_not_a_hang() {
+    let g = gate(free_port(), "");
+    let (h, body) = ask(g.at, &get("/", ""));
+    assert!(h.starts_with("HTTP/1.1 502"), "{h}");
+    assert!(body.contains("not answering"));
+}
+
+#[test]
+fn requests_that_make_no_sense_are_turned_away() {
+    let g = gate(simple_site(0, OK), "hosts = [\"site.example\"]\n");
+    assert!(ask(g.at, &get("/", "")).0.starts_with("HTTP/1.1 200"));
+    assert!(ask(g.at, "GET / HTTP/1.1\r\nHost: other.example\r\nConnection: close\r\n\r\n").0.starts_with("HTTP/1.1 421"));
+    assert!(ask(g.at, "GET / HTTP/1.1\r\nConnection: close\r\n\r\n").0.starts_with("HTTP/1.1 400"));
+    // Two lengths are how requests are smuggled past proxies.
+    let smuggled = "POST / HTTP/1.1\r\nHost: site.example\r\nContent-Length: 5\r\nContent-Length: 6\r\nConnection: close\r\n\r\nhello";
+    assert!(ask(g.at, smuggled).0.starts_with("HTTP/1.1 400"));
+}
+
+/// Floods the gate until it makes people wait, and returns one such answer.
+fn under_siege(g: &Gate) -> (String, String) {
+    let flood: Vec<_> = (0..90)
+        .map(|i| {
+            let at = g.at;
+            thread::spawn(move || {
+                ask(at, &get(&format!("/r/commit/{:016x}", 0xabc_0000_0000_u64 + i), &format!("X-Forwarded-For: 198.51.{}.{}\r\n", i, i + 1)))
+            })
+        })
+        .collect();
+    let answers: Vec<_> = flood.into_iter().map(|t| t.join().unwrap()).collect();
+    answers.into_iter().find(|a| a.0.starts_with("HTTP/1.1 503")).expect("someone had to wait")
+}
+
+#[test]
+fn a_person_waits_on_a_page_and_then_gets_in() {
+    let g = gate(simple_site(150, OK), "mode = \"protect\"\ncapacity = 1\n");
+    let (h, body) = under_siege(&g);
+    let lower = h.to_lowercase();
+    assert!(lower.contains("retry-after:") && lower.contains("no-store") && body.contains("http-equiv=\"refresh\""), "{h}");
+    let me = "X-Forwarded-For: 192.0.2.44\r\n";
+    let (h, _) = ask(g.at, &get("/r/commit/feedbeef00000001", me));
+    let cookie =
+        |h: &str| h.lines().find_map(|l| l.to_lowercase().starts_with("set-cookie: wicket=").then(|| l[12..].split(';').next().unwrap().to_owned()));
+    if h.starts_with("HTTP/1.1 503") {
+        let ticket = cookie(&h).expect("a ticket");
+        assert!(h.contains("HttpOnly") && h.contains("SameSite=Lax"), "{h}");
+        thread::sleep(Duration::from_millis(5200));
+        let (h, body) = ask(g.at, &get("/r/commit/feedbeef00000001", &format!("{me}Cookie: {ticket}\r\n")));
+        assert!(h.starts_with("HTTP/1.1 200") && body == "hi", "{h}");
+        assert!(cookie(&h).is_some(), "a pass for next time");
+    }
+    // Programs get a status they understand instead of a page.
+    let feed = "GET /r/commit/feedbeef00000002 HTTP/1.1\r\nHost: a\r\nUser-Agent: feed\r\nAccept: */*\r\nConnection: close\r\n\r\n";
+    let (h, _) = ask(g.at, feed);
+    assert!(h.starts_with("HTTP/1.1 200") || h.starts_with("HTTP/1.1 429"), "{h}");
+}
+
+#[test]
+fn observing_never_holds_anyone_back() {
+    let g = gate(simple_site(60, OK), "capacity = 1\n");
+    let flood: Vec<_> = (0..60)
+        .map(|i| {
+            let at = g.at;
+            thread::spawn(move || ask(at, &get(&format!("/r/commit/{i:016x}abc1"), &format!("X-Forwarded-For: 198.51.{i}.1\r\n"))).0)
+        })
+        .collect();
+    for t in flood {
+        let h = t.join().unwrap();
+        assert!(h.starts_with("HTTP/1.1 200") && !h.to_lowercase().contains("wicket="), "{h}");
+    }
+}
+
+#[test]
+fn the_dashboard_and_metrics_answer_locally_only() {
+    let g = gate(simple_site(0, OK), "");
+    for _ in 0..3 {
+        ask(g.at, &get("/page", ""));
+    }
+    let (h, body) = ask(g.dashboard, "GET /api/state HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n");
+    assert!(h.starts_with("HTTP/1.1 200"), "{h}");
+    assert!(body.contains("\"mode\":\"observe\"") && body.contains("/page"), "{body}");
+    let (_, m) = ask(g.dashboard, "GET /metrics HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n");
+    assert!(m.contains("wicketgate_requests_total{lane=\"stranger\",verdict=\"admit\"} 3"), "{m}");
+    let (h, _) = ask(g.dashboard, "GET /api/state HTTP/1.1\r\nHost: evil.example\r\nConnection: close\r\n\r\n");
+    assert!(h.starts_with("HTTP/1.1 421"), "{h}");
+}
+
+#[test]
+fn commands_explain_themselves() {
+    let run = |args: &[&str]| {
+        let o = Command::new(env!("CARGO_BIN_EXE_wicketgate")).args(args).output().unwrap();
+        (o.status.success(), String::from_utf8_lossy(&o.stdout).into_owned() + &String::from_utf8_lossy(&o.stderr))
+    };
+    let (ok, text) = run(&["run", "--to", "ftp://x"]);
+    assert!(!ok && text.contains("must look like http://127.0.0.1:3000"), "{text}");
+    let file = std::env::temp_dir().join(format!("wicketgate-init-{}.toml", std::process::id()));
+    let name = file.to_str().unwrap();
+    assert!(run(&["init", name]).0);
+    let (ok, text) = run(&["init", name]);
+    assert!(!ok && text.contains("cannot create"), "never overwrites: {text}");
+    let log = std::env::temp_dir().join(format!("wicketgate-log-{}.log", std::process::id()));
+    std::fs::write(&log, "203.0.113.9 - - [23/Dec/2026:15:28:01 +0530] \"GET /a HTTP/1.1\" 200 5 \"-\" \"GPTBot\" 0.4\n").unwrap();
+    let (ok, text) = run(&["replay", log.to_str().unwrap()]);
+    assert!(ok && text.contains("GPTBot"), "{text}");
+    let _ = (std::fs::remove_file(file), std::fs::remove_file(log));
+}
