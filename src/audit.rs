@@ -323,6 +323,27 @@ fn find_stripe_keys(text: &str) -> Vec<String> {
     find_min_run(text, "sk_live_", 20, |c| c.is_ascii_alphanumeric())
 }
 
+/// GitHub tokens: classic and fine-grained personal access tokens, OAuth, app and refresh
+/// tokens all share this shape, a fixed prefix naming the kind followed by a fixed-length run
+/// of letters, digits and underscores that only GitHub's own servers mint.
+fn find_github_tokens(text: &str) -> Vec<String> {
+    let body = |c: char| c.is_ascii_alphanumeric() || c == '_';
+    ["ghp_", "gho_", "ghu_", "ghs_", "ghr_"]
+        .iter()
+        .flat_map(|p| find_fixed_run(text, p, 36, body))
+        .chain(find_fixed_run(text, "github_pat_", 82, body))
+        .collect()
+}
+
+/// Slack bot, user, app, legacy and refresh tokens: `xox` plus a kind letter and a dash, then a
+/// long run of the letters, digits and dashes Slack's own servers mint. The exact length is not
+/// published and has changed before, so this only asks for "long enough to not be a coincidence"
+/// rather than an exact size, the way the other signatures here do.
+fn find_slack_tokens(text: &str) -> Vec<String> {
+    let body = |c: char| c.is_ascii_alphanumeric() || c == '-';
+    ["xoxb-", "xoxp-", "xoxa-", "xoxr-", "xoxs-"].iter().flat_map(|p| find_min_run(text, p, 20, body)).collect()
+}
+
 /// A PEM private key header, e.g. `-----BEGIN RSA PRIVATE KEY-----`. This only catches a key
 /// that was pasted into the bundle in text form; one baked into a binary or compiled asset
 /// looks nothing like this and will not be found.
@@ -440,6 +461,8 @@ fn find_secrets(script: &str, js: &str) -> Vec<SecretFinding> {
     out.extend(find_aws_keys(js).into_iter().map(|v| hit("AWS access key", v)));
     out.extend(find_google_keys(js).into_iter().map(|v| hit("Google API key", v)));
     out.extend(find_stripe_keys(js).into_iter().map(|v| hit("Stripe live key", v)));
+    out.extend(find_github_tokens(js).into_iter().map(|v| hit("GitHub token", v)));
+    out.extend(find_slack_tokens(js).into_iter().map(|v| hit("Slack token", v)));
     out.extend(find_pem_headers(js).into_iter().map(|v| hit("private key block", v)));
     out.extend(find_generic_secrets(js).into_iter().map(|v| hit("secret-shaped value", v)));
     out
@@ -638,6 +661,22 @@ mod tests {
         assert_eq!(find_stripe_keys(&format!("stripeKey: '{key}'")), vec![key.to_owned()]);
         assert!(find_stripe_keys("sk_test_51Hh2Jk3LmnoPQRstuVWXyz1234ABCD").is_empty(), "a test key is not a live leak");
         assert!(find_stripe_keys("sk_live_tooshort").is_empty());
+    }
+
+    #[test]
+    fn github_tokens_fire_on_the_real_shapes_only() {
+        let classic = "ghp_1234567890abcdefghijklmnopqrstuvwxyz";
+        assert_eq!(find_github_tokens(&format!("token={classic}")), vec![classic.to_owned()]);
+        assert!(find_github_tokens("ghp_tooshort").is_empty());
+        let fine_grained = format!("github_pat_{}", "a".repeat(82));
+        assert_eq!(find_github_tokens(&format!("x={fine_grained}")), vec![fine_grained]);
+    }
+
+    #[test]
+    fn slack_tokens_fire_on_the_real_shape_only() {
+        let token = "xoxb-1234567890123-1234567890123-AbCdEfGhIjKlMnOpQrStUvWx";
+        assert_eq!(find_slack_tokens(&format!("SLACK_TOKEN={token}")), vec![token.to_owned()]);
+        assert!(find_slack_tokens("xoxb-tooshort").is_empty());
     }
 
     #[test]

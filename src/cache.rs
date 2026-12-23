@@ -5,7 +5,13 @@
 //! cache: handing one visitor's authenticated answer to another would be a real security bug,
 //! not a performance one. A response naming anything other than `Accept-Encoding` in `Vary` is
 //! left alone too: correctly keying on every value a site might vary by is more machinery than a
-//! small cache is worth, and guessing wrong would mean showing someone the wrong page.
+//! small cache is worth, and guessing wrong would mean showing someone the wrong page. A `Range`
+//! request is never answered from, or allowed to populate, the cache either: this cache only
+//! ever holds a whole representation, and serving a slice of one, or a whole one back to
+//! something expecting a slice, is the kind of correctness bug real CDNs have shipped and later
+//! had to fix. A response the origin itself already compressed is not cached, for the same
+//! reason: a stored `Content-Encoding` would mean replaying one encoding to every later visitor
+//! regardless of what that visitor's own request could actually read.
 //!
 //! An entry stays fresh for `max-age` seconds, then stale for a further grace period of the same
 //! length: a stale hit is still answered at once, while a fresh copy is fetched in the
@@ -21,7 +27,7 @@ use std::time::{Duration, Instant};
 
 use hyper::HeaderMap;
 use hyper::body::Bytes;
-use hyper::header::{CACHE_CONTROL, CONTENT_LENGTH, HeaderName, HeaderValue, SET_COOKIE, VARY};
+use hyper::header::{CACHE_CONTROL, CONTENT_ENCODING, CONTENT_LENGTH, HeaderName, HeaderValue, SET_COOKIE, VARY};
 
 /// A response larger than this is never buffered to be cached.
 pub const MAX_ENTRY_BYTES: u64 = 512 * 1024;
@@ -47,9 +53,17 @@ pub enum Lookup {
 
 /// Whether, and for how long, a response may be cached. `None` covers every reason not to:
 /// missing or zero `max-age`/`s-maxage`, `no-store`/`private`/`no-cache`, a `Vary` naming
-/// anything but `Accept-Encoding`, a request that was not anonymous, or a non-`GET`/non-200.
-pub fn freshness(method: &str, status: u16, anonymous: bool, res: &HeaderMap) -> Option<Duration> {
-    if method != "GET" || status != 200 || !anonymous {
+/// anything but `Accept-Encoding`, a request that was not shareable, a non-`GET`/non-200, or a
+/// response the origin already compressed itself.
+///
+/// That last one exists because this cache never varies its stored copy by the asker's own
+/// `Accept-Encoding`: it either serves the one copy it has, or it doesn't cache the response at
+/// all. A `Content-Encoding` on the stored copy would mean replaying, say, gzip bytes to a
+/// visitor whose own request never said it could read gzip — [exactly what Cloudflare's own
+/// cache fixed in 2026](https://developers.cloudflare.com/changelog/post/2026-11-24-range-requests-content-encoding/),
+/// after it had been shipping a 206 whose bytes did not match what the client asked for.
+pub fn freshness(method: &str, status: u16, shareable: bool, res: &HeaderMap) -> Option<Duration> {
+    if method != "GET" || status != 200 || !shareable || res.get(CONTENT_ENCODING).is_some() {
         return None;
     }
     if let Some(v) = res.get(VARY).and_then(|v| v.to_str().ok())
@@ -220,7 +234,12 @@ mod tests {
     #[test]
     fn credentials_are_never_cached_or_served_from_cache() {
         let cacheable = headers(&[("cache-control", "public, max-age=60")]);
-        assert_eq!(freshness("GET", 200, false, &cacheable), None, "a request carrying Authorization or Cookie is not anonymous");
+        assert_eq!(freshness("GET", 200, false, &cacheable), None, "a request carrying Authorization, Cookie or Range is not shareable");
+    }
+
+    #[test]
+    fn a_response_the_origin_already_compressed_is_not_cached() {
+        assert_eq!(freshness("GET", 200, true, &headers(&[("cache-control", "public, max-age=60"), ("content-encoding", "gzip")])), None);
     }
 
     #[test]

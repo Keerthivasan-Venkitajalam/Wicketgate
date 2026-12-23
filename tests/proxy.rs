@@ -413,7 +413,11 @@ fn a_cacheable_answer_is_served_without_asking_the_site_again() {
         for mut h in incoming {
             counted.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             let path = h.head.lines().next().and_then(|l| l.split_whitespace().nth(1)).unwrap_or("/").to_owned();
-            let (body, cc) = if path == "/page" { ("cached page", "Cache-Control: public, max-age=60\r\n") } else { ("private", "") };
+            let (body, cc) = match path.as_str() {
+                "/page" => ("cached page", "Cache-Control: public, max-age=60\r\n"),
+                "/zipped" => ("cached page", "Cache-Control: public, max-age=60\r\nContent-Encoding: gzip\r\n"),
+                _ => ("private", ""),
+            };
             h.reply(&format!("HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: {}\r\n{cc}Connection: close\r\n\r\n{body}", body.len()));
         }
     });
@@ -430,6 +434,15 @@ fn a_cacheable_answer_is_served_without_asking_the_site_again() {
     ask(g.at, &get("/other", ""));
     ask(g.at, &get("/other", ""));
     assert_eq!(hits.load(std::sync::atomic::Ordering::Relaxed), 4);
+    // A Range request is never answered from, or allowed to populate, the cache: it asks for a
+    // slice, not the whole page this cache holds.
+    ask(g.at, &get("/page", "Range: bytes=0-4\r\n"));
+    assert_eq!(hits.load(std::sync::atomic::Ordering::Relaxed), 5);
+    // A response the origin already compressed is never cached, so the next visitor's own
+    // Accept-Encoding is never silently ignored.
+    ask(g.at, &get("/zipped", ""));
+    ask(g.at, &get("/zipped", ""));
+    assert_eq!(hits.load(std::sync::atomic::Ordering::Relaxed), 7, "both reached the site: neither was served from a cache");
     let (_, state) = ask(g.dashboard, "GET /api/state HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n");
     // "entries" and "stale_hits" are unique to the cache's own stats, unlike "hits" (the cost
     // table has its own, unrelated, per-shape count).

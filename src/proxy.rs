@@ -80,11 +80,16 @@ impl Proxy {
         }
 
         let (path, query) = (req.uri().path().to_owned(), req.uri().query().map(String::from));
-        // Only a request with no Authorization and no Cookie can possibly be anonymous: anything
-        // else always goes through the gate, where a stolen bait value is still checked for.
-        let anonymous =
-            req.method() == Method::GET && !req.headers().contains_key(header::AUTHORIZATION) && !req.headers().contains_key(header::COOKIE);
-        if anonymous
+        // Shareable: the one answer this gives could be the right answer for anyone asking the
+        // same thing, so it is the only kind of request the cache ever looks up or populates.
+        // Credentials make an answer personal; a Range makes it a slice, not the whole page.
+        // Anything that fails this still goes through the gate as normal, where a stolen bait
+        // value is checked for regardless.
+        let shareable = req.method() == Method::GET
+            && !req.headers().contains_key(header::AUTHORIZATION)
+            && !req.headers().contains_key(header::COOKIE)
+            && !req.headers().contains_key(header::RANGE);
+        if shareable
             && let Some(cache) = self.engine.cache()
             && let Some(hit) = cache.get(&cache::key(&host, &path, query.as_deref()))
         {
@@ -204,8 +209,8 @@ impl Proxy {
             res.headers_mut().append(header::SET_COOKIE, v);
         }
         let status = res.status().as_u16();
-        let eligible = anonymous.then(|| self.engine.cache()).flatten().and_then(|cache| {
-            let fresh_for = cache::freshness("GET", status, anonymous, res.headers())?;
+        let eligible = shareable.then(|| self.engine.cache()).flatten().and_then(|cache| {
+            let fresh_for = cache::freshness("GET", status, shareable, res.headers())?;
             let len = cache::fits(res.headers())?;
             Some((cache, fresh_for, len))
         });

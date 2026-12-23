@@ -12,4 +12,6 @@ First version.
 - Decoys: bait at paths nobody honest asks for, never served until the real site has confirmed it has nothing there; a stolen value is caught wherever it is reused
 - `wicketgate audit`: a one-shot scan for real leaks, missing security headers, exposed source maps and secrets shipped to the browser
 - A response cache for pages your own site marks `Cache-Control: public`, with stale-while-revalidate
-- A short, named-as-incomplete WAF: path traversal, a null byte, an unobfuscated Log4Shell payload, and a handful of SQL injection signatures
+- A short, named-as-incomplete WAF: path traversal, a null byte, a Log4Shell payload (plain and the nested-substitution form), and a handful of SQL injection signatures — decoded up to three times and matched after normalising comments and whitespace, closing the double-encoding and comment-splitting bypasses that are the best-documented ones in practice
+- `audit` also checks for GitHub and Slack tokens shipped to the browser
+- The cache never answers, or is populated by, a `Range` request, and never caches a response the origin already compressed — both documented CDN correctness pitfalls
