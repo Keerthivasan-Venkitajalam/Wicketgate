@@ -8,12 +8,13 @@ use std::task::{Context, Poll};
 use std::time::Instant;
 
 use http_body_util::combinators::UnsyncBoxBody;
-use http_body_util::{BodyExt, Full};
+use http_body_util::{BodyExt, Full, Limited};
 use hyper::body::{Body, Bytes, Frame, Incoming, SizeHint};
 use hyper::header::{self, HeaderMap, HeaderName, HeaderValue};
 use hyper::{Method, Request, Response, StatusCode, Uri, Version};
 use hyper_util::rt::TokioIo;
 
+use crate::cache;
 use crate::config::Mode;
 use crate::config::Trusted;
 use crate::decoy::{self, Kind as DecoyKind};
@@ -30,11 +31,16 @@ const FORWARDED_FOR: HeaderName = HeaderName::from_static("x-forwarded-for");
 const FORWARDED_PROTO: HeaderName = HeaderName::from_static("x-forwarded-proto");
 const FORWARDED_HOST: HeaderName = HeaderName::from_static("x-forwarded-host");
 
+type RefreshClient = hyper_util::client::legacy::Client<hyper_util::client::legacy::connect::HttpConnector, http_body_util::Empty<Bytes>>;
+
 pub struct Proxy {
     engine: Arc<Engine>,
     trusted: Trusted,
     upstream: Arc<Upstream>,
     slots: Arc<Slots>,
+    /// A separate connection to the site, used only to refresh a stale cache entry in the
+    /// background: the main pool above takes real, streamed requests, not a synthetic one.
+    refresh_client: RefreshClient,
 }
 
 impl Proxy {
@@ -42,7 +48,9 @@ impl Proxy {
         let upstream: Uri = engine.config.upstream.parse().expect("checked at start");
         let authority = upstream.authority().expect("checked at start").to_string();
         let slots = Arc::new(Slots::new(engine.config.capacity));
-        Self { slots, trusted: Trusted::new(&engine.config.trusted_proxies), engine, upstream: Arc::new(Upstream::new(authority)) }
+        let refresh_client = hyper_util::client::legacy::Client::builder(hyper_util::rt::TokioExecutor::new())
+            .build(hyper_util::client::legacy::connect::HttpConnector::new());
+        Self { slots, trusted: Trusted::new(&engine.config.trusted_proxies), engine, upstream: Arc::new(Upstream::new(authority)), refresh_client }
     }
 
     pub async fn handle(self: Arc<Self>, mut req: Request<Incoming>, peer: SocketAddr) -> Result<Response<Out>, Infallible> {
@@ -72,6 +80,23 @@ impl Proxy {
         }
 
         let (path, query) = (req.uri().path().to_owned(), req.uri().query().map(String::from));
+        // Only a request with no Authorization and no Cookie can possibly be anonymous: anything
+        // else always goes through the gate, where a stolen bait value is still checked for.
+        let anonymous =
+            req.method() == Method::GET && !req.headers().contains_key(header::AUTHORIZATION) && !req.headers().contains_key(header::COOKIE);
+        if anonymous
+            && let Some(cache) = self.engine.cache()
+            && let Some(hit) = cache.get(&cache::key(&host, &path, query.as_deref()))
+        {
+            let (entry, stale) = match hit {
+                cache::Lookup::Fresh(e) => (e, false),
+                cache::Lookup::Stale(e) => (e, true),
+            };
+            if stale {
+                self.clone().refresh_cache(host.clone(), path.clone(), query.clone());
+            }
+            return Ok(cached_response(entry));
+        }
         let decision = self.engine.arrive(&Visit {
             ip,
             method: req.method().as_str(),
@@ -178,8 +203,62 @@ impl Proxy {
         {
             res.headers_mut().append(header::SET_COOKIE, v);
         }
+        let status = res.status().as_u16();
+        let eligible = anonymous.then(|| self.engine.cache()).flatten().and_then(|cache| {
+            let fresh_for = cache::freshness("GET", status, anonymous, res.headers())?;
+            let len = cache::fits(res.headers())?;
+            Some((cache, fresh_for, len))
+        });
+        if let Some((cache, fresh_for, len)) = eligible {
+            // Buffered rather than streamed: only reached for a response the origin marked
+            // cacheable and bounded in size, so the rest of the site keeps streaming untouched.
+            let headers = res.headers().clone();
+            let key = cache::key(&host, &job.path, job.query.as_deref());
+            match Limited::new(res.into_body(), len as usize).collect().await {
+                Ok(collected) => {
+                    let bytes = collected.to_bytes();
+                    cache.put(key, cache::Entry::new(status, &headers, bytes.clone(), fresh_for));
+                    if let Some(a) = &mut job.answer {
+                        a.bytes = bytes.len() as u64;
+                    }
+                    self.upstream.done(lease);
+                    let mut r = Response::new(Full::new(bytes).map_err(|never| match never {}).boxed_unsync());
+                    *r.status_mut() = StatusCode::from_u16(status).unwrap_or(StatusCode::OK);
+                    *r.headers_mut() = headers;
+                    return Ok(r);
+                }
+                Err(_) => {
+                    // The body did not match its own Content-Length: too rare to special-case
+                    // further, and the connection is in an unknown state, so it is not reused.
+                    self.engine.warn(format!("the site at {} sent a body that did not match its own length", self.engine.config.upstream));
+                    return Ok(html(StatusCode::BAD_GATEWAY, page::unreachable()));
+                }
+            }
+        }
         let upstream = self.upstream.clone();
         Ok(res.map(|inner| Metered { inner, bytes: 0, ended: false, lease: Some(lease), upstream, job }.boxed_unsync()))
+    }
+
+    /// Refreshes one stale cache entry in the background: a direct fetch to the real site,
+    /// outside the gate entirely, the same way the decoy patrol checks a bait path.
+    fn refresh_cache(self: Arc<Self>, host: String, path: String, query: Option<String>) {
+        tokio::spawn(async move {
+            let qs = query.as_deref().map(|q| format!("?{q}")).unwrap_or_default();
+            let Ok(req) = Request::get(format!("{}{path}{qs}", self.engine.config.upstream))
+                .header(header::HOST, &host)
+                .body(http_body_util::Empty::<Bytes>::new())
+            else {
+                return;
+            };
+            let Ok(Ok(res)) = tokio::time::timeout(std::time::Duration::from_secs(10), self.refresh_client.request(req)).await else { return };
+            let status = res.status().as_u16();
+            let Some(cache) = self.engine.cache() else { return };
+            let Some(fresh_for) = cache::freshness("GET", status, true, res.headers()) else { return };
+            let Some(len) = cache::fits(res.headers()) else { return };
+            let headers = res.headers().clone();
+            let Ok(collected) = Limited::new(res.into_body(), len as usize).collect().await else { return };
+            cache.put(cache::key(&host, &path, query.as_deref()), cache::Entry::new(status, &headers, collected.to_bytes(), fresh_for));
+        });
     }
 }
 
@@ -268,6 +347,19 @@ impl Drop for Metered {
             self.upstream.done(l);
         }
     }
+}
+
+/// A cached answer, with its stored headers (a cookie the origin set for someone else was
+/// already left out when it was stored) plus how long it has sat here.
+fn cached_response(e: cache::Entry) -> Response<Out> {
+    let age = e.age_s();
+    let mut r = Response::new(Full::new(e.body).map_err(|never| match never {}).boxed_unsync());
+    *r.status_mut() = StatusCode::from_u16(e.status).unwrap_or(StatusCode::OK);
+    for (name, value) in e.headers {
+        r.headers_mut().append(name, value);
+    }
+    r.headers_mut().insert(header::AGE, age.into());
+    r
 }
 
 fn wait(d: &Decision, seconds: u32) -> Response<Out> {

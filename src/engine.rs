@@ -11,6 +11,7 @@ use hyper::HeaderMap;
 use hyper::header::{ACCEPT, AUTHORIZATION, COOKIE, USER_AGENT};
 
 use crate::bots::{self, Directory, Proof};
+use crate::cache::Cache;
 use crate::config::{Collectors, Config, Mode};
 use crate::cost::{CostModel, service_time};
 use crate::decoy::{self, Baiter, Checker, Decoys};
@@ -83,6 +84,8 @@ pub struct Engine {
     signer: Signer,
     baiter: Baiter,
     checker: Checker,
+    /// `None` when `cache_mb` is 0: caching is off, not just empty.
+    cache: Option<Cache>,
     hasher: RandomState,
     protect: AtomicBool,
     started: Instant,
@@ -115,12 +118,14 @@ impl Engine {
             decoys: Decoys::default(),
         };
         let protect = AtomicBool::new(config.mode == Mode::Protect);
+        let cache = (config.cache_mb > 0.0).then(|| Cache::new((config.cache_mb * 1_048_576.0) as u64));
         Self {
             config,
             protect,
             signer: Signer::new(key),
             baiter: Baiter::new(key),
             checker: Checker::default(),
+            cache,
             hasher: RandomState::new(),
             started: Instant::now(),
             inner: Mutex::new(inner),
@@ -348,6 +353,10 @@ impl Engine {
         &self.checker
     }
 
+    pub fn cache(&self) -> Option<&Cache> {
+        self.cache.as_ref()
+    }
+
     /// The real site answered where a decoy was expected to be safe: not something to decoy,
     /// and worth telling the owner about.
     pub fn note_leak(&self, path: &str, status: u16) {
@@ -404,6 +413,7 @@ impl Engine {
             "addresses": addresses,
             "addresses_brief": brief,
             "decoys": inner.decoys.snapshot(),
+            "cache": self.cache.as_ref().map(Cache::snapshot),
         })
     }
 
@@ -437,6 +447,16 @@ impl Engine {
         let _ = writeln!(out, "# TYPE wicketgate_decoy_leak gauge");
         for (path, status) in inner.decoys.leaks() {
             let _ = writeln!(out, "wicketgate_decoy_leak{{path=\"{path}\",status=\"{status}\"}} 1");
+        }
+        if let Some(cache) = &self.cache {
+            out.push_str("# TYPE wicketgate_cache_total counter\n");
+            for (outcome, n) in [
+                ("hit", cache.stats.hits.load(Ordering::Relaxed)),
+                ("stale_hit", cache.stats.stale_hits.load(Ordering::Relaxed)),
+                ("miss", cache.stats.misses.load(Ordering::Relaxed)),
+            ] {
+                let _ = writeln!(out, "wicketgate_cache_total{{outcome=\"{outcome}\"}} {n}");
+            }
         }
         out
     }

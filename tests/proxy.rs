@@ -405,6 +405,41 @@ fn decoys_wait_for_confirmation_catch_reuse_and_report_leaks() {
 }
 
 #[test]
+fn a_cacheable_answer_is_served_without_asking_the_site_again() {
+    let hits = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0));
+    let (at, incoming) = site();
+    let counted = hits.clone();
+    thread::spawn(move || {
+        for mut h in incoming {
+            counted.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            let path = h.head.lines().next().and_then(|l| l.split_whitespace().nth(1)).unwrap_or("/").to_owned();
+            let (body, cc) = if path == "/page" { ("cached page", "Cache-Control: public, max-age=60\r\n") } else { ("private", "") };
+            h.reply(&format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: {}\r\n{cc}Connection: close\r\n\r\n{body}",
+                body.len()
+            ));
+        }
+    });
+    let g = gate(at, "");
+    for _ in 0..3 {
+        let (_, body) = ask(g.at, &get("/page", ""));
+        assert_eq!(body, "cached page");
+    }
+    assert_eq!(hits.load(std::sync::atomic::Ordering::Relaxed), 1, "only the first request reached the real site");
+    // A request carrying a cookie is never served from, or allowed to populate, the cache.
+    ask(g.at, &get("/page", "Cookie: a=1\r\n"));
+    assert_eq!(hits.load(std::sync::atomic::Ordering::Relaxed), 2);
+    // A path the site did not mark cacheable is asked every time.
+    ask(g.at, &get("/other", ""));
+    ask(g.at, &get("/other", ""));
+    assert_eq!(hits.load(std::sync::atomic::Ordering::Relaxed), 4);
+    let (_, state) = ask(g.dashboard, "GET /api/state HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n");
+    // "entries" and "stale_hits" are unique to the cache's own stats, unlike "hits" (the cost
+    // table has its own, unrelated, per-shape count).
+    assert!(state.contains("\"entries\":1") && state.contains("\"stale_hits\":0"), "{state}");
+}
+
+#[test]
 fn commands_explain_themselves() {
     let run = |args: &[&str]| {
         let o = Command::new(env!("CARGO_BIN_EXE_wicketgate")).args(args).output().unwrap();

@@ -50,6 +50,8 @@ pub struct Config {
     pub key_file: Option<std::path::PathBuf>,
     /// Bait at paths nobody honest asks for, confirmed safe before it is ever served.
     pub decoys: bool,
+    /// How much of a page your own site marks cacheable to hold in memory. 0 turns caching off.
+    pub cache_mb: f64,
 }
 
 impl Default for Config {
@@ -72,6 +74,7 @@ impl Default for Config {
             fetch_lists: true,
             key_file: None,
             decoys: false,
+            cache_mb: 64.0,
         }
     }
 }
@@ -93,6 +96,9 @@ impl Config {
         }
         if !(self.capacity.is_finite() && self.capacity > 0.0) {
             return Err("capacity must be more than 0".into());
+        }
+        if !(self.cache_mb.is_finite() && self.cache_mb >= 0.0) {
+            return Err("cache_mb must be 0 or more".into());
         }
         for (name, v) in [("target", self.target), ("strangers", self.strangers), ("collectors_share", self.collectors_share)] {
             if !(v > 0.0 && v <= 1.0) {

@@ -48,5 +48,9 @@ fetch_lists = true
 # you turn it on: this probes your own site in the background to check what is safe.
 decoys = false
 
+# How much of a page your own site marks cacheable (Cache-Control: public, max-age=N)
+# to hold in memory. Nothing is ever cached unless your site says so. 0 turns it off.
+cache_mb = 64.0
+
 # Keeps visitors' passes valid across restarts. Created if missing.
 # key_file = "/var/lib/wicketgate/key"

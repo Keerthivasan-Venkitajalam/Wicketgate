@@ -2,6 +2,7 @@
 
 mod audit;
 mod bots;
+mod cache;
 mod config;
 mod cost;
 mod decoy;
