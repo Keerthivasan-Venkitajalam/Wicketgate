@@ -472,6 +472,28 @@ fn the_waf_refuses_an_attack_shaped_request_only_in_protect_mode() {
 }
 
 #[test]
+fn the_waiting_pages_hidden_link_is_a_trap_the_real_site_never_sees() {
+    let hits = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0));
+    let counted = hits.clone();
+    let backend = path_site(move |_| {
+        counted.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        (200, "text/html", "hi")
+    });
+    let g = gate(backend, "mode = \"protect\"\ncapacity = 1\ndecoys = true\n");
+    let (_, body) = under_siege(&g);
+    let before = hits.load(std::sync::atomic::Ordering::Relaxed);
+    let href = body.split("href=\"").nth(1).and_then(|r| r.split('"').next()).expect("a hidden link on the waiting page");
+    assert!(href.starts_with("/t-"), "{href}");
+    let (h, trap_body) = ask(g.at, &get(href, ""));
+    assert!(h.starts_with("HTTP/1.1 200") && trap_body.contains("robots.txt"), "{h} {trap_body}");
+    assert_eq!(hits.load(std::sync::atomic::Ordering::Relaxed), before, "the real site was never asked");
+    // Off entirely without decoys.
+    let plain = gate(simple_site(150, OK), "mode = \"protect\"\ncapacity = 1\n");
+    let (_, plain_body) = under_siege(&plain);
+    assert!(!plain_body.contains("href="), "no hidden link when decoys are off");
+}
+
+#[test]
 fn commands_explain_themselves() {
     let run = |args: &[&str]| {
         let o = Command::new(env!("CARGO_BIN_EXE_wicketgate")).args(args).output().unwrap();

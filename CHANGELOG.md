@@ -15,3 +15,5 @@ First version.
 - A short, named-as-incomplete WAF: path traversal, a null byte, a Log4Shell payload (plain and the nested-substitution form), and a handful of SQL injection signatures — decoded up to three times and matched after normalising comments and whitespace, closing the double-encoding and comment-splitting bypasses that are the best-documented ones in practice
 - `audit` also checks for GitHub and Slack tokens shipped to the browser
 - The cache never answers, or is populated by, a `Range` request, and never caches a response the origin already compressed — both documented CDN correctness pitfalls
+- A hidden link on the waiting page, reachable only by something that reads every link on a page without rendering it, leads to a page about `robots.txt` instead of the real site
+- The dashboard shows cache hit rate and how much of its budget is used

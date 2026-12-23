@@ -1,6 +1,6 @@
 # Decoys: research and plan
 
-Status, 23 December 2026: **built and tested.** `src/decoy.rs`, wired into `src/engine.rs` and `src/proxy.rs`, off by default (`decoys = true` to turn on). Still open: `wicketgate audit` (a one-shot scan, separate from the live decoys above) and the dashboard's own decoys card.
+Status, 24 December 2026: **built and tested**, including `wicketgate audit`, the dashboard's decoys card, and a hidden-link robots trap. Still open: advertising the trap path in `robots.txt` itself (see point 6 below).
 
 ## What the evidence says
 
@@ -24,9 +24,9 @@ Status, 23 December 2026: **built and tested.** `src/decoy.rs`, wired into `src/
 3. **Built, simplified.** Bait values are different every time they are minted, derived from the per-install key, and never written down. The plan called for tying a value to the visitor who first saw it; instead any value that verifies is treated as caught, wherever and whoever presents it — simpler, and it also catches a secret handed from one scraper to another.
 4. **Built, smaller than planned.** Bait file → fake login → a fake console with a second bait and a link to a decoy backup. **Not built:** a timing-based guess at script/agent/person shown on the dashboard. The research (`1.7 s` for AI agents, humans slower) is a hint, not proof, and we did not want a confident-looking number behind a signal this weak.
 5. **Built for the tokens, not for the templates.** Bait values are derived from the per-install key. The decoy HTML/text itself is still the same template on every install — a known fingerprinting weakness, named here rather than hidden.
-6. **Not built.** A dedicated `robots.txt` trap path and a hidden link on the waiting page. Dropped for now, not forgotten.
+6. **Half built.** A hidden link on the waiting page, to a path derived from the key, found only by something that reads every `href` without rendering the page — real browsers never see or reach it, by sight or by keyboard (`tabindex="-1"`, `aria-hidden`). Whoever follows it gets a page explaining `robots.txt`, not the real site. **Not built:** advertising the same path in `robots.txt` itself. That needs rewriting a file we otherwise pass straight through untouched, which is a bigger, riskier change than the hidden link alone; dropped for now, not forgotten.
 7. **Partly built.** The dashboard has a Decoys card (served, caught, leaks, recent hits). Dropped: "what-if runs through `replay`" — an access log has no key to mint or verify bait with, so there is nothing meaningful to replay here.
-8. **In progress.** `wicketgate audit`, a one-shot report against whatever site you point it at — like `curl` or a browser's own audit panel, a local tool you run by hand, not a restriction by address.
+8. **Built.** `wicketgate audit`, a one-shot report against whatever site you point it at — like `curl` or a browser's own audit panel, a local tool you run by hand, not a restriction by address.
 
 ## Limits we keep
 

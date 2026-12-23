@@ -44,9 +44,14 @@ fn shell(title: &str, head: &str, body: &str) -> String {
     )
 }
 
-/// Continues by itself after `seconds`.
-pub fn waiting(seconds: u32) -> String {
+/// Continues by itself after `seconds`. `trap`, if given, is a path meant only for something
+/// that extracts every link on the page without rendering it: a plain visitor never sees or
+/// reaches it, by sight or by keyboard.
+pub fn waiting(seconds: u32, trap: Option<&str>) -> String {
     let unit = if seconds == 1 { "second" } else { "seconds" };
+    let trap = trap
+        .map(|t| format!(r#"<a href="{t}" tabindex="-1" aria-hidden="true" style="position:absolute;width:1px;height:1px;overflow:hidden"></a>"#))
+        .unwrap_or_default();
     shell(
         "One moment…",
         &format!("<meta http-equiv=\"refresh\" content=\"{seconds}\">"),
@@ -57,7 +62,7 @@ pub fn waiting(seconds: u32) -> String {
 <details><summary>Why am I seeing this?</summary>
 <p>Automated crawlers are asking for many of this site’s slower pages at once. Instead of testing whether you are human, the site asks newcomers to wait a moment. After that you can usually browse normally.</p>
 <p>There is nothing to solve. A small cookie remembers that you have waited; it holds no information about you. If the page keeps coming back, check that cookies are allowed for this site.</p>
-</details>"#,
+</details>{trap}"#,
             art = gate(seconds)
         ),
     )
@@ -67,18 +72,48 @@ pub fn unreachable() -> String {
     shell("Site not answering", "", "<h1>The site is not answering</h1><p>Its server may be restarting. Please try again in a minute.</p>")
 }
 
+/// Shown at the hidden link in `waiting`'s page: nothing a person following a visible link
+/// would ever see.
+pub fn crawl_politely() -> String {
+    shell(
+        "Not meant for you",
+        "",
+        "<h1>This link was not meant to be followed</h1>\
+<p>It exists only to find something that reads every link on a page without rendering it. If you are a search engine, index the real pages instead; if you are gathering data to train a model, this site has not agreed to that. Either way, please respect <code>robots.txt</code>.</p>",
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
     fn the_waiting_page_needs_nothing_but_html() {
-        let p = waiting(4);
+        let p = waiting(4, None);
         assert!(p.contains(r#"http-equiv="refresh" content="4""#));
-        assert!(p.contains("4 seconds") && waiting(1).contains("1 second<"));
+        assert!(p.contains("4 seconds") && waiting(1, None).contains("1 second<"));
         for absent in ["<script", "http://", "https://", "url("] {
             assert!(!p.contains(absent), "{absent}");
         }
         assert!(p.len() < 6000, "{} bytes", p.len());
+        assert!(!p.contains("<a "), "no trap link when none is given");
+    }
+
+    #[test]
+    fn the_trap_link_is_reachable_by_a_raw_scan_but_not_by_sight_or_keyboard() {
+        let p = waiting(4, Some("/t-abc123"));
+        assert!(p.contains(r#"href="/t-abc123""#), "the href itself must be there for a raw link scan to find");
+        assert!(p.contains(r#"tabindex="-1""#), "never in the keyboard tab order");
+        assert!(p.contains(r#"aria-hidden="true""#), "never announced to a screen reader");
+        assert!(p.contains("width:1px") || p.contains("height:1px"), "never visible by sight");
+    }
+
+    #[test]
+    fn the_polite_crawling_page_says_what_it_is() {
+        let p = crawl_politely();
+        assert!(p.contains("robots.txt"));
+        for absent in ["<script", "http://", "https://"] {
+            assert!(!p.contains(absent), "{absent}");
+        }
     }
 }

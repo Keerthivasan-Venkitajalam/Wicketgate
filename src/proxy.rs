@@ -124,7 +124,10 @@ impl Proxy {
         }
         match decision.act {
             Verdict::Admit => {}
-            Verdict::Wait(s) => return Ok(wait(&decision, s)),
+            Verdict::Wait(s) => {
+                let trap = self.engine.config.decoys.then(|| self.engine.baiter().trap_path());
+                return Ok(wait(&decision, s, trap));
+            }
             Verdict::Refuse => return Ok(refuse(&decision)),
         }
 
@@ -367,9 +370,9 @@ fn cached_response(e: cache::Entry) -> Response<Out> {
     r
 }
 
-fn wait(d: &Decision, seconds: u32) -> Response<Out> {
+fn wait(d: &Decision, seconds: u32, trap: Option<&str>) -> Response<Out> {
     let mut r = if d.wants_page {
-        html(StatusCode::SERVICE_UNAVAILABLE, page::waiting(seconds))
+        html(StatusCode::SERVICE_UNAVAILABLE, page::waiting(seconds, trap))
     } else {
         text(StatusCode::TOO_MANY_REQUESTS, "This site is busy. Please try again in a moment.\n")
     };

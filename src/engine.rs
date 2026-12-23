@@ -210,10 +210,14 @@ impl Engine {
         // A request shaped like an attack is refused before anything else looks at it,
         // including whether the path it happens to be aimed at is a decoy.
         let waf_hit = (!caught && self.config.waf).then(|| waf::check(v.path, v.query, v.headers)).flatten();
-        if !caught
-            && waf_hit.is_none()
-            && let Some(kind) = self.config.decoys.then(|| decoy::lookup(v.path, &self.checker)).flatten()
-        {
+        let serve_decoy = if caught || waf_hit.is_some() || !self.config.decoys {
+            None
+        } else if v.path == self.baiter.trap_path() {
+            Some(decoy::Kind::RobotsTrap)
+        } else {
+            decoy::lookup(v.path, &self.checker)
+        };
+        if let Some(kind) = serve_decoy {
             inner.decoys.serve(unix, kind, v.path);
             return Decision {
                 lane: Lane::Stranger,

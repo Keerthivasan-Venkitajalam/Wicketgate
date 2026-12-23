@@ -44,6 +44,9 @@ pub enum Kind {
     Login,
     /// Nothing to serve but a 404-shaped page; only its address is bait.
     Trap,
+    /// The hidden link on the waiting page: found only by something that reads every `href` on
+    /// a page without rendering it.
+    RobotsTrap,
 }
 
 impl Kind {
@@ -53,6 +56,7 @@ impl Kind {
             Self::Backup => "backup",
             Self::Login => "login",
             Self::Trap => "trap",
+            Self::RobotsTrap => "robots-trap",
         }
     }
 }
@@ -90,11 +94,23 @@ pub const BAIT_PATHS: &[(&str, Kind)] = &[
 /// verifies is proof by itself.
 pub struct Baiter {
     key: [u8; 32],
+    /// Derived once from the key, so it is a different path on every site, not one fixed name
+    /// every install shares that a crawler could learn to skip.
+    trap: String,
 }
 
 impl Baiter {
     pub fn new(key: [u8; 32]) -> Self {
-        Self { key }
+        let mut m = Hmac::<Sha256>::new_from_slice(&key).expect("any key length works");
+        m.update(b"robots-trap");
+        let tag = m.finalize().into_bytes();
+        let trap = format!("/t-{}", URL_SAFE_NO_PAD.encode(&tag[..6]));
+        Self { key, trap }
+    }
+
+    /// The one path only a hidden link, never a visible one, ever names.
+    pub fn trap_path(&self) -> &str {
+        &self.trap
     }
 
     fn mac(&self, nonce: &[u8]) -> Hmac<Sha256> {
@@ -306,6 +322,7 @@ pub fn get(kind: Kind, baiter: &Baiter) -> hyper::Response<crate::proxy::Out> {
         Kind::Backup => text(format!("-- dump\nINSERT INTO users (email, token) VALUES ('admin@example.com', '{}');\n", baiter.mint())),
         Kind::Login => html(LOGIN_FORM.to_owned()),
         Kind::Trap => crate::proxy::respond(hyper::StatusCode::NOT_FOUND, "text/plain; charset=utf-8", "Not found.\n"),
+        Kind::RobotsTrap => html(crate::page::crawl_politely()),
     }
 }
 
