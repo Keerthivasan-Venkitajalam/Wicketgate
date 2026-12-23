@@ -1,0 +1,47 @@
+# Wicketgate settings. Every value below is the default; delete what you do not change.
+
+# Where visitors arrive, and the site being protected.
+listen = "127.0.0.1:8080"
+upstream = "http://127.0.0.1:3000"
+
+# "observe" lets everything through and shows what would have waited.
+# "protect" makes it happen.
+mode = "observe"
+
+# Live dashboard. It has no password, so keep it on a private address.
+dashboard = "127.0.0.1:9180"
+
+# How many requests your site can work on at the same time.
+# The number of CPU cores it may use is a good first guess.
+capacity = 2.0
+
+# How busy the site may be kept (0.7 = 70 %).
+target = 0.7
+
+# The most of that time that strangers may use together when it is scarce.
+strangers = 0.4
+
+# Crawlers that gather AI training data, and bots nobody can identify:
+# "limit" gives them the share below, "block" turns them away.
+collectors = "limit"
+collectors_share = 0.1
+
+# Paths that never wait. "*" matches part of a name, "**" any number of folders.
+# robots.txt, /.well-known, git clone/fetch/push and Git LFS are always open.
+open = []
+
+# Reverse proxies in front of Wicketgate. Only they may say who the visitor is.
+trusted_proxies = ["127.0.0.0/8", "::1"]
+
+# Signed bots (Web Bot Auth) to recognise, by the address of their key directory.
+signed_agents = ["https://chatgpt.com", "https://agent.bot.goog"]
+
+# Your host names, e.g. ["git.example.org"]. Requests for others are refused. Empty accepts any.
+hosts = []
+
+# Fetch the address lists Google, Microsoft, OpenAI, Anthropic and others publish,
+# so a fake Googlebot can be told from the real one. Refreshed daily.
+fetch_lists = true
+
+# Keeps visitors' passes valid across restarts. Created if missing.
+# key_file = "/var/lib/wicketgate/key"
