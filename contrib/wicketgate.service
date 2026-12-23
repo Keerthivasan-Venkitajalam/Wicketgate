@@ -1,0 +1,33 @@
+[Unit]
+Description=Wicketgate, a gate for sites under crawler load
+Documentation=https://github.com/Keerthivasan-Venkitajalam/wicketgate
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStart=/usr/local/bin/wicketgate run --config /etc/wicketgate.toml
+Restart=always
+RestartSec=2
+TimeoutStopSec=20
+
+DynamicUser=yes
+StateDirectory=wicketgate
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6
+RestrictNamespaces=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+LimitNOFILE=65536
+
+[Install]
+WantedBy=multi-user.target

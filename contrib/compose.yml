@@ -1,0 +1,31 @@
+# Forgejo behind Wicketgate. Put Caddy or nginx with TLS in front of port 8080.
+services:
+  gate:
+    image: ghcr.io/keerthivasan-venkitajalam/wicketgate:latest
+    command: ["run", "--config", "/etc/wicketgate.toml"]
+    volumes:
+      - ./wicketgate.toml:/etc/wicketgate.toml:ro
+    ports:
+      - "127.0.0.1:8080:8080"
+      - "127.0.0.1:9180:9180"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+    depends_on: [site]
+
+  site:
+    image: codeberg.org/forgejo/forgejo:13
+    volumes:
+      - forgejo:/data
+    restart: unless-stopped
+
+volumes:
+  forgejo:
+
+# wicketgate.toml for this setup:
+#   listen = "0.0.0.0:8080"
+#   dashboard = "0.0.0.0:9180"
+#   upstream = "http://site:3000"
+#   trusted_proxies = ["172.16.0.0/12"]   # Docker's networks, where the TLS proxy's requests come from
+#   mode = "observe"
