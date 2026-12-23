@@ -210,6 +210,16 @@ impl Decoys {
         }
     }
 
+    /// How many of each kind have been served, for `/metrics`.
+    pub fn served(&self) -> impl Iterator<Item = (&'static str, u64)> + '_ {
+        self.served.iter().map(|(k, n)| (*k, *n))
+    }
+
+    /// Paths where the real site itself answered, not a decoy.
+    pub fn leaks(&self) -> &[(String, u16)] {
+        &self.leaks
+    }
+
     pub fn snapshot(&self) -> serde_json::Value {
         serde_json::json!({
             "served": self.served,

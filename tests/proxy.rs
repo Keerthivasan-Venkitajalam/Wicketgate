@@ -398,6 +398,10 @@ fn decoys_wait_for_confirmation_catch_reuse_and_report_leaks() {
         assert!(start.elapsed() < Duration::from_secs(10), "leak never reported");
         thread::sleep(Duration::from_millis(100));
     }
+    let (_, m) = ask(g.dashboard, "GET /metrics HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n");
+    assert!(m.contains("wicketgate_decoy_served_total{kind=\"secret\"}"), "{m}");
+    assert!(m.contains("wicketgate_decoy_caught_total 1"), "{m}");
+    assert!(m.contains(r#"wicketgate_decoy_leak{path="/.git/config",status="200"} 1"#), "{m}");
 }
 
 #[test]

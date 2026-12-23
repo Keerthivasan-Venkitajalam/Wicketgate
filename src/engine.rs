@@ -428,6 +428,16 @@ impl Engine {
         let _ = writeln!(out, "# TYPE wicketgate_budget_level gauge\nwicketgate_budget_level{{bucket=\"origin\"}} {origin:.4}");
         let _ = writeln!(out, "wicketgate_budget_level{{bucket=\"strangers\"}} {strangers:.4}");
         let _ = writeln!(out, "# TYPE wicketgate_in_flight gauge\nwicketgate_in_flight {}", inner.in_flight);
+        out.push_str("# TYPE wicketgate_decoy_served_total counter\n");
+        for (kind, n) in inner.decoys.served() {
+            let _ = writeln!(out, "wicketgate_decoy_served_total{{kind=\"{kind}\"}} {n}");
+        }
+        let _ = writeln!(out, "# TYPE wicketgate_decoy_caught_total counter\nwicketgate_decoy_caught_total {}", inner.decoys.caught);
+        // A real leak is rare and worth an alert, so it is a gauge naming the path, not just a count.
+        let _ = writeln!(out, "# TYPE wicketgate_decoy_leak gauge");
+        for (path, status) in inner.decoys.leaks() {
+            let _ = writeln!(out, "wicketgate_decoy_leak{{path=\"{path}\",status=\"{status}\"}} 1");
+        }
         out
     }
 }
