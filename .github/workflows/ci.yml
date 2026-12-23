@@ -1,0 +1,71 @@
+name: ci
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15, windows-2025]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: step-security/harden-runner@ccd8616d44fd3846e67624a50d5aad6d37bf2d25 # v2.22.1
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install stable --profile minimal --component clippy,rustfmt && rustup default stable
+        shell: bash
+      - run: cargo fmt --check
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - name: Unit tests, black-box proxy tests, and the crawler siege
+        run: cargo test --locked
+
+  oldest-rust:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: step-security/harden-runner@ccd8616d44fd3846e67624a50d5aad6d37bf2d25 # v2.22.1
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Builds with the Rust version Cargo.toml promises
+        run: |
+          v=$(sed -n 's/^rust-version = "\(.*\)"/\1/p' Cargo.toml)
+          rustup toolchain install "$v" --profile minimal
+          cargo "+$v" check --locked
+
+  image:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: step-security/harden-runner@ccd8616d44fd3846e67624a50d5aad6d37bf2d25 # v2.22.1
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: docker build -t wicketgate .
+      - name: The image protects a real site, read-only and without privileges
+        run: |
+          docker network create t
+          docker run -d --name site --network t python:3.14-alpine python -m http.server 3000
+          docker run -d --name gate --network t --read-only --cap-drop ALL --security-opt no-new-privileges -p 127.0.0.1:8080:8080 -p 127.0.0.1:9180:9180 wicketgate
+          for i in $(seq 1 30); do curl -fs http://127.0.0.1:8080/ -o /dev/null && break; sleep 1; done
+          curl -fsS http://127.0.0.1:8080/ | grep -qi "directory listing"
+          curl -fsS http://127.0.0.1:9180/api/state | grep -q '"mode":"observe"'
+          docker stop -t 20 gate && test "$(docker inspect -f '{{.State.ExitCode}}' gate)" = 0
