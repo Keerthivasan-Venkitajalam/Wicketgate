@@ -9,3 +9,7 @@ First version.
 - Bots checked by published address lists and Web Bot Auth signatures
 - `replay` for nginx, Apache and Caddy logs; `demo` with a simulated siege
 - Live dashboard, Prometheus metrics
+- Decoys: bait at paths nobody honest asks for, never served until the real site has confirmed it has nothing there; a stolen value is caught wherever it is reused
+- `wicketgate audit`: a one-shot scan for real leaks, missing security headers, exposed source maps and secrets shipped to the browser
+- A response cache for pages your own site marks `Cache-Control: public`, with stale-while-revalidate
+- A short, named-as-incomplete WAF: path traversal, a null byte, an unobfuscated Log4Shell payload, and a handful of SQL injection signatures

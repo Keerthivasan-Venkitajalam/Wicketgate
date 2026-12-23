@@ -46,9 +46,20 @@ A name proves nothing; an address in the operator's published list or a valid si
 
 If the lists cannot be fetched, a bot counts as *cannot be checked* rather than as false.
 
+## Cache (`cache.rs`)
+
+Nothing is cached unless the origin itself says `Cache-Control: public, max-age=N` (or `s-maxage`). A request carrying `Authorization` or a `Cookie` is never looked up in, or allowed to populate, the cache: both the lookup and the store require the request to be anonymous, so a shared cache can never hand one visitor's answer to another. A `Vary` naming anything but `Accept-Encoding` also withdraws a response from caching, since keying correctly on every value a site might vary by is more machinery than a small in-memory cache is worth.
+
+An entry stays fresh for `max-age`, then stale for the same length again: a stale hit is answered at once while a direct, ungated fetch to the origin refreshes it in the background, the same way the decoy patrol checks a bait path. Past that it is gone. Only a response with a known `Content-Length` under 512 KiB is ever buffered to be cached; anything larger, or with an unknown length, streams exactly as it always did. A cookie the origin set is read for the one visitor who triggered the fetch, then left out of what is stored.
+
+## WAF (`waf.rs`)
+
+A short, deliberately incomplete list of structural signatures — path traversal, a null byte, an unobfuscated Log4Shell payload, a handful of SQL injection tautologies and probes — checked against every request before anything else, including whether its path happens to be a decoy. It is not OWASP CRS, does not claim to be, and a determined attacker who reads the source can write around every rule in it. What it catches is the much larger volume of automated, unsophisticated scanning that sends the same handful of payloads at every site it finds. `waf = false` turns it off.
+
 ## Known weaknesses
 
 - If the first traffic after a start is already a flood, nothing can be measured cleanly, so light pages are taken for heavy ones for the first ten to twenty seconds.
 - Costs are per kind of page. One enormous repository makes only its own pages dear if it is popular enough to be named separately.
 - A site whose slowness depends on something other than the page, such as a backup at night, looks expensive for a while.
 - Wicketgate is one process. Two of them do not share a budget.
+- The WAF's SQL and JNDI signatures are literal, decoded-once matches. A payload split across two requests, double-encoded, or built from pieces an application concatenates later is not caught.

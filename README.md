@@ -105,6 +105,22 @@ This only holds when the gate is actually enforcing (`mode = "protect"`): while 
 
 **What the evidence says**, and what it does not: planted decoys measurably cut real break-ins in one study ([26 of 40 down to 5 of 40, and 20 of 40 to zero for a second attacker](https://arxiv.org/html/2611.07611)), while a harder one found static decoys alone still let [18 of 45 attacks through](https://arxiv.org/html/2607.26998v1). Anthropic found planted fake credentials would have stopped [93% of recorded AI agent sandbox escapes](https://www.anthropic.com/research/honeytokens) in a replay. None of this has been measured against ordinary scrapers, and decoys do nothing against a denial-of-service flood — that is what the rest of Wicketgate is for. More in [docs/decoys-plan.md](docs/decoys-plan.md).
 
+## Audit
+
+```sh
+wicketgate audit --to https://your-site.example
+```
+
+A one-shot, read-only report: real leaks (the bait paths above, checked once, by hand, against a site you already run), missing security headers, source maps that hand back your original source, and secret-shaped strings — AWS keys, Google API keys, Stripe live keys, private key blocks, and a generic "secret-ish name holding a token-shaped value" heuristic — sitting in the JavaScript you ship to every visitor's browser. Every finding is redacted to a `first4…last4` preview before it is ever printed. `--json` for a machine-readable report. It is a heuristic scan, not a real HTML or JavaScript parser, and says so where it matters: it can miss a secret built at runtime or a `<script>` tag inserted by other JavaScript, and it can flag a long random-looking test fixture that was never a secret at all.
+
+## Cache
+
+Off by nothing in particular — it only ever does something when your own site's responses already say `Cache-Control: public, max-age=N` (`cache_mb = 0` turns it off regardless). A request carrying `Authorization` or a cookie never reads from, or writes to, the cache, so one visitor's answer can never reach another by mistake. A fresh hit costs the origin nothing at all; a stale one is still answered at once while a direct fetch refreshes it in the background, the same pattern the decoy patrol already uses to check a bait path. More in [docs/design.md](docs/design.md#cache-cachers).
+
+## WAF
+
+A short, named-as-incomplete list of structural attack patterns — path traversal, a null byte, an unobfuscated Log4Shell payload, a handful of SQL injection tautologies and timing probes — refused before anything else even looks at the request, decoys included. `waf = false` turns it off. This is not OWASP CRS and does not try to be: a handful of patterns that are each almost certainly right, rather than hundreds that need their own tuning pass. More in [docs/design.md](docs/design.md#waf-wafrs).
+
 ## What it does not do
 
 - **It does not stop crawlers from reading your site.** It limits how much of your server they can use. If you want them gone, use a login.
@@ -125,9 +141,13 @@ Addresses are kept in memory only, shortened before they are shown, and never wr
 
 ## Roadmap
 
-What exists today: the gate itself, decoys, and (in progress) `wicketgate audit`, a one-shot scan for real leaks, missing security headers, exposed source maps and secrets shipped in your own JavaScript. All of it runs as one program, with one dashboard.
+What exists today: the gate, decoys, a cache, a short-list WAF, and `wicketgate audit`, a one-shot scan for real leaks, missing security headers, exposed source maps and secrets shipped in your own JavaScript. All of it runs as one program, with one dashboard.
+
+Next, scoped to stay inside what "web" means: real hardening for the JavaScript you ship — identifier renaming and string encryption, not just minification — building on what `audit` can already find. A self-hosted git-push deploy tool is a separate, later effort; real prior art already exists there ([Coolify](https://coolify.io/), [Dokku](https://dokku.com/), [CapRover](https://caprover.com/)), and the honest differentiator is wiring it to the security tooling above, not reinventing deploy mechanics those projects already do well.
 
 What is deliberately **not** built, and why: hardening a shipped Electron app, a Flutter mobile build, an Android APK or a native binary against reverse-engineering is a different problem from protecting web traffic — each format (Dart AOT snapshots, DEX bytecode, ASAR archives, WASM) needs its own real engineering and its own real testing against real tools, the way [`bla`](https://github.com/qybaihe/bla) built and measured 26 format-specific shields over time. Claiming that coverage without doing that work would mean shipping numbers nobody checked, which is the one thing this project tries hardest not to do. If it gets built, it will get its own measured evidence table before the README says it works.
+
+**What Wicketgate is not trying to be**: a free replacement for Cloudflare or Vercel in full. Their core value — a global network of data centers with anycast routing, which is how a terabit DDoS attack gets absorbed before it reaches you — is physical infrastructure, not software, and no amount of code run on your own server reproduces it. The pieces above are the self-hosted, single-server subset of that value that software actually can provide.
 
 ## Contributing
 

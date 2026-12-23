@@ -19,6 +19,7 @@ use crate::gate::{Gate, Lane, Request, Verdict};
 use crate::pass::{Kind, PASS_DAYS, Signer, Token, set_cookie, split_cookies};
 use crate::signature::{Keys, Outcome, Signed, origin_of};
 use crate::stats::{Event, Stats, shorten};
+use crate::waf;
 
 /// A ticket is ripe after this long.
 const RIPE_S: u64 = 4;
@@ -206,7 +207,13 @@ impl Engine {
         // Whoever is asking has, somewhere, found and tried a secret that was never real.
         // Nothing else needs to be checked, not even whether this path is itself a decoy.
         let caught = self.config.decoys && self.baiter.reused_in(v.headers);
-        if !caught && let Some(kind) = self.config.decoys.then(|| decoy::lookup(v.path, &self.checker)).flatten() {
+        // A request shaped like an attack is refused before anything else looks at it,
+        // including whether the path it happens to be aimed at is a decoy.
+        let waf_hit = (!caught && self.config.waf).then(|| waf::check(v.path, v.query, v.headers)).flatten();
+        if !caught
+            && waf_hit.is_none()
+            && let Some(kind) = self.config.decoys.then(|| decoy::lookup(v.path, &self.checker)).flatten()
+        {
             inner.decoys.serve(unix, kind, v.path);
             return Decision {
                 lane: Lane::Stranger,
@@ -230,6 +237,16 @@ impl Engine {
                 token: None,
                 bot: Some(("Stolen bait".into(), "false")),
                 why: "used a planted secret",
+                credential: None,
+            }
+        } else if let Some(rule) = waf_hit {
+            Identity {
+                lane: Lane::Impostor,
+                visitor: None,
+                waited_s: 0.0,
+                token: None,
+                bot: Some(("Blocked request".into(), "false")),
+                why: rule.name(),
                 credential: None,
             }
         } else {

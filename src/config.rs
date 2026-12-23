@@ -52,6 +52,9 @@ pub struct Config {
     pub decoys: bool,
     /// How much of a page your own site marks cacheable to hold in memory. 0 turns caching off.
     pub cache_mb: f64,
+    /// Refuses a short list of unambiguous attack patterns: path traversal, a null byte, an
+    /// unobfuscated Log4Shell payload, or an automated SQL injection probe.
+    pub waf: bool,
 }
 
 impl Default for Config {
@@ -75,6 +78,7 @@ impl Default for Config {
             key_file: None,
             decoys: false,
             cache_mb: 64.0,
+            waf: true,
         }
     }
 }

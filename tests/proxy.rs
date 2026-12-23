@@ -414,10 +414,7 @@ fn a_cacheable_answer_is_served_without_asking_the_site_again() {
             counted.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             let path = h.head.lines().next().and_then(|l| l.split_whitespace().nth(1)).unwrap_or("/").to_owned();
             let (body, cc) = if path == "/page" { ("cached page", "Cache-Control: public, max-age=60\r\n") } else { ("private", "") };
-            h.reply(&format!(
-                "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: {}\r\n{cc}Connection: close\r\n\r\n{body}",
-                body.len()
-            ));
+            h.reply(&format!("HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: {}\r\n{cc}Connection: close\r\n\r\n{body}", body.len()));
         }
     });
     let g = gate(at, "");
@@ -437,6 +434,28 @@ fn a_cacheable_answer_is_served_without_asking_the_site_again() {
     // "entries" and "stale_hits" are unique to the cache's own stats, unlike "hits" (the cost
     // table has its own, unrelated, per-shape count).
     assert!(state.contains("\"entries\":1") && state.contains("\"stale_hits\":0"), "{state}");
+}
+
+#[test]
+fn the_waf_refuses_an_attack_shaped_request_only_in_protect_mode() {
+    let g = gate(simple_site(0, OK), "mode = \"protect\"\n");
+    let (h, body) = ask(g.at, &get("/files/../../etc/passwd", ""));
+    assert!(h.starts_with("HTTP/1.1 403") && body.contains("path traversal"), "{h} {body}");
+    let (h, _) = ask(g.at, &get("/x?id=1%20UNION%20SELECT%20user%2Cpass%20FROM%20users", ""));
+    assert!(h.starts_with("HTTP/1.1 403"), "{h}");
+    // An ordinary request is unaffected.
+    let (h, _) = ask(g.at, &get("/blog/my-trip", ""));
+    assert!(h.starts_with("HTTP/1.1 200"), "{h}");
+
+    let observing = gate(simple_site(0, OK), "");
+    let (h, _) = ask(observing.at, &get("/files/../../etc/passwd", ""));
+    assert!(h.starts_with("HTTP/1.1 200"), "observe mode never blocks: {h}");
+    let (_, state) = ask(observing.dashboard, "GET /api/state HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n");
+    assert!(state.contains("Blocked request"), "still recorded: {state}");
+
+    let off = gate(simple_site(0, OK), "mode = \"protect\"\nwaf = false\n");
+    let (h, _) = ask(off.at, &get("/files/../../etc/passwd", ""));
+    assert!(h.starts_with("HTTP/1.1 200"), "waf = false turns it off entirely: {h}");
 }
 
 #[test]

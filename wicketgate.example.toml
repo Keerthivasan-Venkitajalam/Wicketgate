@@ -52,5 +52,10 @@ decoys = false
 # to hold in memory. Nothing is ever cached unless your site says so. 0 turns it off.
 cache_mb = 64.0
 
+# Refuses a short list of unambiguous attacks: path traversal, a null byte, an
+# unobfuscated Log4Shell payload, or an automated SQL injection probe. Not a
+# substitute for a full rule set like OWASP CRS; see docs/design.md.
+waf = true
+
 # Keeps visitors' passes valid across restarts. Created if missing.
 # key_file = "/var/lib/wicketgate/key"

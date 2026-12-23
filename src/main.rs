@@ -19,6 +19,7 @@ mod signature;
 mod slots;
 mod stats;
 mod upstream;
+mod waf;
 
 use std::net::SocketAddr;
 use std::path::PathBuf;
