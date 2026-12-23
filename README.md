@@ -18,7 +18,7 @@ It does not try to guess who is human.
 ## Try it in a minute
 
 ```sh
-cargo install --git https://github.com/Keerthivasan-Venkitajalam/wicketgate
+cargo install --git https://github.com/Keerthivasan-Venkitajalam/Wicketgate
 wicketgate demo
 ```
 

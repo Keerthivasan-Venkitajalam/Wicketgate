@@ -1,6 +1,6 @@
 [Unit]
 Description=Wicketgate, a gate for sites under crawler load
-Documentation=https://github.com/Keerthivasan-Venkitajalam/wicketgate
+Documentation=https://github.com/Keerthivasan-Venkitajalam/Wicketgate
 After=network-online.target
 Wants=network-online.target
 

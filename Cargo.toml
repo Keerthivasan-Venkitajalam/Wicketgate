@@ -5,7 +5,7 @@ edition = "2024"
 rust-version = "1.95"
 description = "A gate for small sites under crawler load: learns what each page costs and makes the expensive ones take turns. No CAPTCHA, no JavaScript."
 license = "MIT"
-repository = "https://github.com/Keerthivasan-Venkitajalam/wicketgate"
+repository = "https://github.com/Keerthivasan-Venkitajalam/Wicketgate"
 keywords = ["reverse-proxy", "crawler", "bots", "rate-limiting", "self-hosted"]
 categories = ["web-programming::http-server", "command-line-utilities"]
 
