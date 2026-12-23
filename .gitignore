@@ -1,0 +1,4 @@
+/target
+*.log
+/wicketgate.toml
+.claude/
