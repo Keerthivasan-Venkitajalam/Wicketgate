@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Wicketgate</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <svg width="26" height="28" viewBox="0 0 26 28" fill="none" aria-hidden="true"><path d="M1.500 26.500V12a11.500 10.500 0 0 1 23 0v14.500" stroke="currentColor" stroke-width="2.200" stroke-linecap="round"/><path d="M8.500 26.500V18a4.500 4.500 0 0 1 9 0v8.500z" fill="var(--people)"/></svg>
+    <span>Wicketgate</span>
+  </div>
+  <span class="mode" id="mode"></span>
+  <span class="soft" id="where"></span>
+</header>
+
+<main>
+  <p class="warning" id="warning" hidden></p>
+
+  <section class="hero" aria-live="polite">
+    <h1 id="headline">Connecting…</h1>
+    <p id="detail"></p>
+  </section>
+
+  <section class="flow" aria-label="Requests passing the gate right now">
+    <canvas id="flow" height="240"></canvas>
+    <ul class="legend" id="legend"></ul>
+  </section>
+
+  <div class="tiles" id="tiles"></div>
+
+  <div class="two">
+    <section class="card">
+      <div class="head"><h2>Requests per second</h2><button type="button" id="as-table" aria-expanded="false">Show as table</button></div>
+      <div class="chart" id="rate"></div>
+      <div class="table-wrap" id="rate-table" hidden></div>
+    </section>
+    <section class="card">
+      <div class="head"><h2>Time until the site answers</h2></div>
+      <div class="chart" id="latency"></div>
+    </section>
+  </div>
+
+  <section class="card">
+    <div class="head"><h2>What your pages cost</h2><span class="soft">learned from your own traffic</span></div>
+    <div class="table-wrap"><table class="shapes"><thead><tr><th>Kind of page</th><th class="n">Opened</th><th class="n">Each</th><th>Share of the site’s work</th><th class="n">By strangers</th></tr></thead><tbody id="shapes"></tbody></table></div>
+  </section>
+
+  <div class="two">
+    <section class="card">
+      <div class="head"><h2>Bots, and whether it’s true</h2></div>
+      <div class="table-wrap"><table><tbody id="bots"></tbody></table></div>
+    </section>
+    <section class="card">
+      <div class="head"><h2>Latest decisions</h2></div>
+      <div class="table-wrap"><table class="recent"><tbody id="recent"></tbody></table></div>
+    </section>
+  </div>
+</main>
+<div id="tip" role="status" hidden></div>
+<script src="/logos.js"></script>
+<script src="/app.js"></script>
+</body>
+</html>
