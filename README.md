@@ -95,6 +95,16 @@ These combine well. A proof of work in front of Wicketgate lowers the number of 
 
 `robots.txt`, `/.well-known/`, git clone, fetch and push, and Git LFS never wait. More in [docs/design.md](docs/design.md).
 
+## Decoys
+
+Off by default (`decoys = true` turns it on). Once on, Wicketgate checks a short list of paths attackers actually probe for — `/.env`, `/.git/config`, `/wp-login.php`, `/.aws/credentials` and others — against your real site in the background. **Nothing is ever faked until the real site itself has answered 404 there.** A path your site answers for real is left alone and reported as a leak instead.
+
+Once a path is confirmed safe, Wicketgate serves a small, freshly generated fake secret there instead of a plain 404. The value is different every time, so it can never end up on a blocklist as a fixed fingerprint, and the server never writes down which one it handed out. If that exact value is ever presented back — in an `Authorization` header, a cookie, anywhere, on any path, not only the decoy — whoever sent it is refused from then on. Nothing typed into a decoy login form is kept; only whether it matches bait we handed out.
+
+This only holds when the gate is actually enforcing (`mode = "protect"`): while observing, decoys still serve (there is no risk in that) but a caught attacker is only logged, the same way the rest of Wicketgate never blocks before you ask it to.
+
+**What the evidence says**, and what it does not: planted decoys measurably cut real break-ins in one study ([26 of 40 down to 5 of 40, and 20 of 40 to zero for a second attacker](https://arxiv.org/html/2611.07611)), while a harder one found static decoys alone still let [18 of 45 attacks through](https://arxiv.org/html/2607.26998v1). Anthropic found planted fake credentials would have stopped [93% of recorded AI agent sandbox escapes](https://www.anthropic.com/research/honeytokens) in a replay. None of this has been measured against ordinary scrapers, and decoys do nothing against a denial-of-service flood — that is what the rest of Wicketgate is for. More in [docs/decoys-plan.md](docs/decoys-plan.md).
+
 ## What it does not do
 
 - **It does not stop crawlers from reading your site.** It limits how much of your server they can use. If you want them gone, use a login.
@@ -111,7 +121,13 @@ On a Windows laptop, with an 8 KB page and 64 connections, it passes about 26,00
 
 ## Privacy
 
-Addresses are kept in memory only, shortened before they are shown, and never written to disk. While the site is quiet no cookie is set. The cookie holds a random number, a time and a signature. Nothing is sent anywhere: the only outgoing requests, apart from those to your site, fetch the public bot lists and signing keys once a day (`fetch_lists = false` turns off the lists, an empty `signed_agents` the keys).
+Addresses are kept in memory only, shortened before they are shown, and never written to disk. While the site is quiet no cookie is set. The cookie holds a random number, a time and a signature. Nothing is sent anywhere: the only outgoing requests, apart from those to your site, fetch the public bot lists and signing keys once a day (`fetch_lists = false` turns off the lists, an empty `signed_agents` the keys). With `decoys = true`, Wicketgate also asks your own site directly, every so often, whether a handful of bait paths are still safe to fake — never a third party.
+
+## Roadmap
+
+What exists today: the gate itself, decoys, and (in progress) `wicketgate audit`, a one-shot scan for real leaks, missing security headers, exposed source maps and secrets shipped in your own JavaScript. All of it runs as one program, with one dashboard.
+
+What is deliberately **not** built, and why: hardening a shipped Electron app, a Flutter mobile build, an Android APK or a native binary against reverse-engineering is a different problem from protecting web traffic — each format (Dart AOT snapshots, DEX bytecode, ASAR archives, WASM) needs its own real engineering and its own real testing against real tools, the way [`bla`](https://github.com/qybaihe/bla) built and measured 26 format-specific shields over time. Claiming that coverage without doing that work would mean shipping numbers nobody checked, which is the one thing this project tries hardest not to do. If it gets built, it will get its own measured evidence table before the README says it works.
 
 ## Contributing
 

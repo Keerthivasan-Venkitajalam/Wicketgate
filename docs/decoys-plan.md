@@ -1,6 +1,6 @@
 # Decoys: research and plan
 
-Status: **planned, nothing here is built yet.** Research done on 23 December 2026.
+Status, 23 December 2026: **built and tested.** `src/decoy.rs`, wired into `src/engine.rs` and `src/proxy.rs`, off by default (`decoys = true` to turn on). Still open: `wicketgate audit` (a one-shot scan, separate from the live decoys above) and the dashboard's own decoys card.
 
 ## What the evidence says
 
@@ -19,14 +19,14 @@ Status: **planned, nothing here is built yet.** Research done on 23 December 202
 
 ## Design
 
-1. **Never cover a real page.** Ask the site first; answer with a decoy only where it says 404. Sites that answer 200 to everything get no decoys.
-2. **Find real leaks.** If the real site answers `/.env` or `/.git/config` with 200 and it is not HTML, raise an alarm.
-3. **Bait passwords,** different for every visitor and derived from the key, so use from another address links the two. Watch for them on the real login too.
-4. **A small game.** Bait file, fake login, fake console with a written instruction. How far someone gets, and how fast, suggests script, AI agent or person. Shown as a guess.
-5. **Different on every site,** derived from the key, to avoid one fingerprint.
-6. **Robots trap.** A path that only `robots.txt` mentions, as forbidden, and a hidden link on the waiting page. Whoever follows gets a smaller share and a page that explains how to crawl politely.
-7. **One risk picture** on the dashboard: what attackers look for, each visitor's steps, real leaks, and what-if runs through `replay`.
-8. `wicketgate audit` for the owner's own site, private addresses only.
+1. **Built.** Never cover a real page: ask the site first, answer with a decoy only where it says 404. Sites that answer 200 to everything get no decoys. (`decoy::Checker`, `decoy::patrol`)
+2. **Built.** Find real leaks: if the real site answers `/.env` or `/.git/config` with 200 and it is not HTML, raise an alarm. (`Engine::note_leak`, shown on `/metrics` and the dashboard)
+3. **Built, simplified.** Bait values are different every time they are minted, derived from the per-install key, and never written down. The plan called for tying a value to the visitor who first saw it; instead any value that verifies is treated as caught, wherever and whoever presents it — simpler, and it also catches a secret handed from one scraper to another.
+4. **Built, smaller than planned.** Bait file → fake login → a fake console with a second bait and a link to a decoy backup. **Not built:** a timing-based guess at script/agent/person shown on the dashboard. The research (`1.7 s` for AI agents, humans slower) is a hint, not proof, and we did not want a confident-looking number behind a signal this weak.
+5. **Built for the tokens, not for the templates.** Bait values are derived from the per-install key. The decoy HTML/text itself is still the same template on every install — a known fingerprinting weakness, named here rather than hidden.
+6. **Not built.** A dedicated `robots.txt` trap path and a hidden link on the waiting page. Dropped for now, not forgotten.
+7. **Partly built.** The dashboard has a Decoys card (served, caught, leaks, recent hits). Dropped: "what-if runs through `replay`" — an access log has no key to mint or verify bait with, so there is nothing meaningful to replay here.
+8. **In progress.** `wicketgate audit`, a one-shot report against whatever site you point it at — like `curl` or a browser's own audit panel, a local tool you run by hand, not a restriction by address.
 
 ## Limits we keep
 
