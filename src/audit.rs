@@ -1,0 +1,750 @@
+//! A one-shot, read-only scan for the kind of exposure that lets someone reverse-engineer or
+//! raid a site you own: bait paths that answer with real content instead of a 404, security
+//! headers a browser would otherwise rely on, source maps that hand back the original source,
+//! and secrets shipped straight to the browser.
+//!
+//! This is not `decoy::patrol`, which runs continuously inside the proxy and only decides what
+//! is safe to decoy. `audit` is run once, by hand, against a site you already operate, and
+//! prints what it found. It is not a general-purpose crawler: it fetches the home page, the
+//! known bait paths, and up to 20 same-origin scripts, and never follows a link anywhere else.
+
+use std::fmt::Write as _;
+use std::time::Duration;
+
+use http_body_util::{BodyExt, Empty, Limited};
+use hyper::body::Bytes;
+use hyper::header::CONTENT_TYPE;
+use hyper::{HeaderMap, Request, Uri};
+use hyper_rustls::{HttpsConnector, HttpsConnectorBuilder};
+use hyper_util::client::legacy::Client;
+use hyper_util::client::legacy::connect::HttpConnector;
+use hyper_util::rt::TokioExecutor;
+use serde::Serialize;
+
+use crate::decoy::BAIT_PATHS;
+
+const AGENT: &str = concat!("wicketgate/", env!("CARGO_PKG_VERSION"));
+const TIMEOUT: Duration = Duration::from_secs(5);
+/// A script this large is not going to be read line by line anyway.
+const MAX_BYTES: usize = 2 * 1024 * 1024;
+const MAX_SCRIPTS: usize = 20;
+
+#[derive(Debug, Serialize)]
+pub struct Leak {
+    pub path: &'static str,
+    pub status: u16,
+}
+
+#[derive(Debug, Serialize)]
+pub struct HeaderCheck {
+    pub name: &'static str,
+    pub present: bool,
+    /// False for Strict-Transport-Security on a plain http target: a browser ignores it there,
+    /// so its absence is not a finding.
+    pub applicable: bool,
+}
+
+#[derive(Debug, Serialize)]
+pub struct ExposedMap {
+    pub script: String,
+    pub map: String,
+}
+
+#[derive(Debug, Serialize)]
+pub struct SecretFinding {
+    pub script: String,
+    pub kind: String,
+    /// First and last four characters only: enough to find the thing again, not enough to use
+    /// it, and not something to leave sitting in a terminal's scrollback.
+    pub preview: String,
+}
+
+#[derive(Debug, Serialize)]
+pub struct Report {
+    pub target: String,
+    pub root_reachable: bool,
+    pub root_error: Option<String>,
+    pub leaks: Vec<Leak>,
+    pub leaks_checked: usize,
+    pub leaks_skipped: usize,
+    pub headers: Vec<HeaderCheck>,
+    pub scripts_found: usize,
+    pub scripts_checked: usize,
+    pub scripts_skipped: usize,
+    pub exposed_maps: Vec<ExposedMap>,
+    pub secrets: Vec<SecretFinding>,
+}
+
+struct Fetched {
+    status: u16,
+    headers: HeaderMap,
+    body: Bytes,
+}
+
+enum AnyClient {
+    Http(Client<HttpConnector, Empty<Bytes>>),
+    Https(Client<HttpsConnector<HttpConnector>, Empty<Bytes>>),
+}
+
+impl AnyClient {
+    fn for_target(base: &str) -> Result<Self, String> {
+        if base.starts_with("https://") {
+            let connector = HttpsConnectorBuilder::new()
+                .with_provider_and_webpki_roots(tls())
+                .expect("the built-in TLS settings are valid")
+                .https_only()
+                .enable_http1()
+                .build();
+            Ok(Self::Https(Client::builder(TokioExecutor::new()).build(connector)))
+        } else {
+            Ok(Self::Http(Client::builder(TokioExecutor::new()).build(HttpConnector::new())))
+        }
+    }
+}
+
+/// Only scanning the target's own pages, so the simpler provider without post-quantum key
+/// exchange is enough here too (see `fetch::tls`, which this copies).
+#[allow(deprecated)]
+fn tls() -> rustls::crypto::CryptoProvider {
+    rustls::crypto::ring::default_provider()
+}
+
+async fn get(client: &AnyClient, url: &str) -> Option<Fetched> {
+    let uri: Uri = url.parse().ok()?;
+    let req = Request::get(uri).header("user-agent", AGENT).body(Empty::<Bytes>::new()).ok()?;
+    let work = async move {
+        let res = match client {
+            AnyClient::Http(c) => c.request(req).await.ok()?,
+            AnyClient::Https(c) => c.request(req).await.ok()?,
+        };
+        let status = res.status().as_u16();
+        let headers = res.headers().clone();
+        let body = Limited::new(res.into_body(), MAX_BYTES).collect().await.ok()?.to_bytes();
+        Some(Fetched { status, headers, body })
+    };
+    tokio::time::timeout(TIMEOUT, work).await.ok().flatten()
+}
+
+fn is_html(headers: &HeaderMap) -> bool {
+    headers.get(CONTENT_TYPE).is_some_and(|v| v.as_bytes().starts_with(b"text/html"))
+}
+
+fn base_url(target: &str) -> Result<String, String> {
+    if !target.starts_with("http://") && !target.starts_with("https://") {
+        return Err(format!("\"{target}\" must start with http:// or https://"));
+    }
+    Ok(target.trim_end_matches('/').to_owned())
+}
+
+/// `scheme://host[:port]` for same-origin comparisons; `None` if `base` has no host.
+fn origin_of(base: &str) -> Option<String> {
+    let uri: Uri = base.parse().ok()?;
+    Some(format!("{}://{}", uri.scheme_str()?, uri.authority()?.as_str()))
+}
+
+fn scheme_of(origin: &str) -> &str {
+    origin.split("://").next().unwrap_or("http")
+}
+
+/// Resolves `path.join(rel)` the way a browser would, including `.` and `..`.
+fn resolve_rel(base_path: &str, rel: &str) -> String {
+    let dir_end = base_path.rfind('/').map_or(0, |i| i + 1);
+    normalize(&format!("{}{rel}", &base_path[..dir_end]))
+}
+
+fn normalize(path: &str) -> String {
+    let mut out: Vec<&str> = Vec::new();
+    for seg in path.split('/') {
+        match seg {
+            "" | "." => {}
+            ".." => {
+                out.pop();
+            }
+            s => out.push(s),
+        }
+    }
+    format!("/{}", out.join("/"))
+}
+
+/// Where `rel` (a script `src`, or the name in a `sourceMappingURL` comment) points, if that is
+/// on the same origin as `origin` and so worth fetching ourselves. `base_path` is the path of
+/// the page or script `rel` was found in, for resolving a relative reference.
+fn resolve_same_origin(rel: &str, origin: &str, base_path: &str) -> Option<String> {
+    if rel.is_empty() || rel.starts_with("data:") {
+        return None;
+    }
+    let absolute = if let Some(rest) = rel.strip_prefix("//") {
+        format!("{}:{rest}", scheme_of(origin))
+    } else if rel.starts_with("http://") || rel.starts_with("https://") {
+        rel.to_owned()
+    } else if let Some(stripped) = rel.strip_prefix('/') {
+        format!("{origin}/{stripped}")
+    } else {
+        format!("{origin}{}", resolve_rel(base_path, rel))
+    };
+    let uri: Uri = absolute.parse().ok()?;
+    if format!("{}://{}", uri.scheme_str()?, uri.authority()?.as_str()) != origin {
+        return None;
+    }
+    let path = uri.path();
+    Some(if path.is_empty() { "/".to_owned() } else { path.to_owned() })
+}
+
+/// Same-origin `<script src="...">` references, found by a plain string scan rather than a real
+/// HTML parser. That means a script tag split across a template, or one built by JavaScript
+/// after the page loads, is missed; it also means a `src=` that happens to sit inside an
+/// attribute value or a comment could be picked up. Good enough to point at real scripts on a
+/// page that was not trying to hide them, not a substitute for rendering the page.
+fn script_srcs(html: &str) -> Vec<String> {
+    let lower = html.to_ascii_lowercase();
+    let mut out = Vec::new();
+    let mut pos = 0;
+    while let Some(rel) = lower[pos..].find("<script") {
+        let tag_start = pos + rel;
+        let Some(end_rel) = lower[tag_start..].find('>') else { break };
+        let tag = &html[tag_start..tag_start + end_rel];
+        if let Some(src) = find_src(tag) {
+            out.push(src);
+        }
+        pos = tag_start + end_rel + 1;
+    }
+    out
+}
+
+/// The value of a `src` attribute in one tag, using a leading space or tab as the attribute
+/// boundary so `data-src=` is not mistaken for it.
+fn find_src(tag: &str) -> Option<String> {
+    let lower = tag.to_ascii_lowercase();
+    let mut from = 0;
+    while let Some(rel) = lower[from..].find("src=") {
+        let at = from + rel;
+        let boundary = tag[..at].chars().next_back().is_none_or(|c| c.is_whitespace());
+        if boundary {
+            let rest = &tag[at + 4..];
+            let mut chars = rest.chars();
+            if let Some(q) = chars.next() {
+                if q == '"' || q == '\'' {
+                    let body = chars.as_str();
+                    if let Some(end) = body.find(q) {
+                        return Some(body[..end].to_owned());
+                    }
+                } else {
+                    let end = rest.find(|c: char| c.is_whitespace() || c == '>').unwrap_or(rest.len());
+                    return Some(rest[..end].to_owned());
+                }
+            }
+        }
+        from = at + 4;
+    }
+    None
+}
+
+/// The name in a trailing `//# sourceMappingURL=...` (or the older `//@`, or a block-comment
+/// form), if there is one. Minifiers put this on its own last line, so the last match in the
+/// file is taken.
+fn source_map_name(js: &str) -> Option<&str> {
+    let marker = "sourceMappingURL=";
+    let idx = js.rfind(marker)?;
+    let rest = &js[idx + marker.len()..];
+    let end = rest.find(|c: char| c.is_whitespace()).unwrap_or(rest.len());
+    let name = rest[..end].trim_end_matches("*/").trim();
+    (!name.is_empty()).then_some(name)
+}
+
+/// Whether the source map a script points to is actually fetchable. A `data:` URL is already
+/// embedded in the script itself, so it counts as exposed without a fetch.
+async fn exposed_map(client: &AnyClient, base: &str, origin: &str, script_path: &str, js: &str) -> Option<String> {
+    let name = source_map_name(js)?;
+    if name.starts_with("data:") {
+        return Some("inline (data: URL in the script itself)".to_owned());
+    }
+    let map_path = resolve_same_origin(name, origin, script_path)?;
+    let f = get(client, &format!("{base}{map_path}")).await?;
+    (200..300).contains(&f.status).then_some(map_path)
+}
+
+fn is_boundary(c: Option<char>) -> bool {
+    !c.is_some_and(|c| c.is_ascii_alphanumeric())
+}
+
+/// Every run of exactly `run_len` characters passing `valid` right after `prefix`, with a
+/// non-alphanumeric (or nothing) on both sides so a key is not reported as a substring of a
+/// longer token.
+fn find_fixed_run(text: &str, prefix: &str, run_len: usize, valid: impl Fn(char) -> bool) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut from = 0;
+    while let Some(rel) = text[from..].find(prefix) {
+        let start = from + rel;
+        let rest = &text[start + prefix.len()..];
+        let mut chars = rest.chars();
+        let run: String = chars.by_ref().take(run_len).collect();
+        if is_boundary(text[..start].chars().next_back()) && run.chars().count() == run_len && run.chars().all(&valid) && is_boundary(chars.next()) {
+            out.push(format!("{prefix}{run}"));
+        }
+        from = start + prefix.len();
+    }
+    out
+}
+
+/// Every run of at least `min_len` characters passing `valid` right after `prefix`, as long as
+/// it is not itself glued to the end of a longer such run.
+fn find_min_run(text: &str, prefix: &str, min_len: usize, valid: impl Fn(char) -> bool) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut from = 0;
+    while let Some(rel) = text[from..].find(prefix) {
+        let start = from + rel;
+        let rest = &text[start + prefix.len()..];
+        let run: String = rest.chars().take_while(|&c| valid(c)).collect();
+        if is_boundary(text[..start].chars().next_back()) && run.chars().count() >= min_len {
+            out.push(format!("{prefix}{run}"));
+        }
+        from = start + prefix.len();
+    }
+    out
+}
+
+/// AWS access key IDs: real ones, minted by AWS, always look exactly like this. A false
+/// positive here would need another system to independently invent the same `AKIA` + 16
+/// uppercase letters and digits by chance.
+fn find_aws_keys(text: &str) -> Vec<String> {
+    find_fixed_run(text, "AKIA", 16, |c| c.is_ascii_uppercase() || c.is_ascii_digit())
+}
+
+/// Google API keys: `AIza` followed by 35 characters. The same shape can appear in a key that
+/// was already revoked or was never usable outside its configured referrers, so finding one is
+/// a reason to check, not proof of a working credential.
+fn find_google_keys(text: &str) -> Vec<String> {
+    find_fixed_run(text, "AIza", 35, |c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+}
+
+/// Stripe live secret keys. `sk_test_` keys are deliberately not flagged: they only work in
+/// Stripe's sandbox, so shipping one to the browser is not the same kind of mistake.
+fn find_stripe_keys(text: &str) -> Vec<String> {
+    find_min_run(text, "sk_live_", 20, |c| c.is_ascii_alphanumeric())
+}
+
+/// A PEM private key header, e.g. `-----BEGIN RSA PRIVATE KEY-----`. This only catches a key
+/// that was pasted into the bundle in text form; one baked into a binary or compiled asset
+/// looks nothing like this and will not be found.
+fn find_pem_headers(text: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut from = 0;
+    while let Some(rel) = text[from..].find("-----BEGIN") {
+        let start = from + rel;
+        let mut window_end = (start + 80).min(text.len());
+        while !text.is_char_boundary(window_end) {
+            window_end -= 1;
+        }
+        let window = &text[start..window_end];
+        if let Some(end) = window.find("PRIVATE KEY-----") {
+            out.push(window[..end + "PRIVATE KEY-----".len()].to_owned());
+        }
+        from = start + "-----BEGIN".len();
+    }
+    out
+}
+
+const SECRET_KEYWORDS: &[&str] = &["secret", "apikey", "api_key", "token", "password"];
+
+/// Whether a quoted literal looks like a real secret rather than a human sentence: long, no
+/// spaces, almost entirely letters and digits. This is the weak link in the whole scan: it
+/// will miss a secret split across a template, built at runtime, or stored in a form this
+/// check does not expect, and it will flag a long random-looking test fixture or a hash that
+/// is not secret at all. Treat every hit as "worth a look", never as a confirmed leak.
+fn secret_shaped(lit: &str) -> bool {
+    let len = lit.chars().count();
+    if len < 20 || lit.chars().any(char::is_whitespace) {
+        return false;
+    }
+    let alnum = lit.chars().filter(char::is_ascii_alphanumeric).count();
+    alnum as f64 >= 0.8 * len as f64
+}
+
+/// The quoted literal right after an `=` or `:` starting at `text[pos..]`, skipping whitespace,
+/// and rejecting `==` or `=>` so a comparison or an arrow function is not mistaken for one.
+fn literal_after(text: &str) -> Option<String> {
+    let rest = text.trim_start();
+    let mut chars = rest.chars();
+    let op = chars.next()?;
+    if op != '=' && op != ':' {
+        return None;
+    }
+    let after_op = chars.as_str();
+    if op == '=' && after_op.starts_with(['=', '>']) {
+        return None;
+    }
+    let after_op = after_op.trim_start();
+    let mut qchars = after_op.chars();
+    let q = qchars.next()?;
+    if q != '"' && q != '\'' && q != '`' {
+        return None;
+    }
+    let body = qchars.as_str();
+    let mut escaped = false;
+    for (i, c) in body.char_indices() {
+        if escaped {
+            escaped = false;
+        } else if c == '\\' {
+            escaped = true;
+        } else if c == q {
+            return Some(body[..i].to_owned());
+        } else if c == '\n' {
+            return None;
+        }
+    }
+    None
+}
+
+/// Identifiers that mention a secret-ish word, assigned a literal that is shaped like one.
+/// `const apiKey = "AKIAIOSFODNN7EXAMPLE"` is flagged; `const apiKeyPlaceholder = "Enter your
+/// API key"` is not, because its value is a short sentence with spaces, not a token.
+fn find_generic_secrets(text: &str) -> Vec<String> {
+    let bytes = text.as_bytes();
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < bytes.len() {
+        if (bytes[i] as char).is_ascii_alphabetic() || bytes[i] == b'_' || bytes[i] == b'$' {
+            let start = i;
+            while i < bytes.len() && ((bytes[i] as char).is_ascii_alphanumeric() || bytes[i] == b'_' || bytes[i] == b'$') {
+                i += 1;
+            }
+            let ident = &text[start..i];
+            if SECRET_KEYWORDS.iter().any(|k| ident.to_ascii_lowercase().contains(k))
+                && let Some(lit) = literal_after(&text[i..])
+                && secret_shaped(&lit)
+            {
+                out.push(lit);
+            }
+        } else {
+            i += 1;
+        }
+    }
+    out
+}
+
+/// First and last four characters, so a finding can be confirmed and searched for again without
+/// a working secret sitting in a terminal's scrollback or a saved log.
+fn preview(secret: &str) -> String {
+    let n = secret.chars().count();
+    if n <= 8 {
+        return "*".repeat(n);
+    }
+    let head: String = secret.chars().take(4).collect();
+    let tail: String = secret.chars().skip(n - 4).collect();
+    format!("{head}…{tail}")
+}
+
+fn find_secrets(script: &str, js: &str) -> Vec<SecretFinding> {
+    let mut out = Vec::new();
+    let hit = |kind: &str, value: String| SecretFinding { script: script.to_owned(), kind: kind.to_owned(), preview: preview(&value) };
+    out.extend(find_aws_keys(js).into_iter().map(|v| hit("AWS access key", v)));
+    out.extend(find_google_keys(js).into_iter().map(|v| hit("Google API key", v)));
+    out.extend(find_stripe_keys(js).into_iter().map(|v| hit("Stripe live key", v)));
+    out.extend(find_pem_headers(js).into_iter().map(|v| hit("private key block", v)));
+    out.extend(find_generic_secrets(js).into_iter().map(|v| hit("secret-shaped value", v)));
+    out
+}
+
+fn header_checks(headers: &HeaderMap, https: bool) -> Vec<HeaderCheck> {
+    let present = |name: &str| headers.get(name).is_some();
+    let csp = headers.get("content-security-policy").and_then(|v| v.to_str().ok()).unwrap_or("");
+    let frame_blocked = present("x-frame-options") || csp.to_ascii_lowercase().contains("frame-ancestors");
+    vec![
+        HeaderCheck { name: "Content-Security-Policy", present: present("content-security-policy"), applicable: true },
+        HeaderCheck { name: "X-Content-Type-Options", present: present("x-content-type-options"), applicable: true },
+        HeaderCheck { name: "Strict-Transport-Security", present: present("strict-transport-security"), applicable: https },
+        HeaderCheck { name: "Referrer-Policy", present: present("referrer-policy"), applicable: true },
+        HeaderCheck { name: "Clickjacking protection (X-Frame-Options or frame-ancestors)", present: frame_blocked, applicable: true },
+    ]
+}
+
+/// Runs the whole scan against `target`, e.g. `https://example.com`.
+pub async fn run(target: &str) -> Result<Report, String> {
+    let base = base_url(target)?;
+    let client = AnyClient::for_target(&base)?;
+    let origin = origin_of(&base).ok_or_else(|| format!("\"{base}\" has no host to scan"))?;
+
+    let (mut leaks, mut leaks_checked, mut leaks_skipped) = (Vec::new(), 0usize, 0usize);
+    for (path, _kind) in BAIT_PATHS {
+        match get(&client, &format!("{base}{path}")).await {
+            Some(f) => {
+                leaks_checked += 1;
+                if (200..300).contains(&f.status) && !is_html(&f.headers) {
+                    leaks.push(Leak { path, status: f.status });
+                }
+            }
+            None => leaks_skipped += 1,
+        }
+    }
+
+    let mut report = Report {
+        target: base.clone(),
+        root_reachable: false,
+        root_error: None,
+        leaks,
+        leaks_checked,
+        leaks_skipped,
+        headers: Vec::new(),
+        scripts_found: 0,
+        scripts_checked: 0,
+        scripts_skipped: 0,
+        exposed_maps: Vec::new(),
+        secrets: Vec::new(),
+    };
+
+    let Some(root) = get(&client, &format!("{base}/")).await else {
+        report.root_error = Some("no response (timed out, refused, or the address does not resolve)".to_owned());
+        return Ok(report);
+    };
+    report.root_reachable = true;
+    report.headers = header_checks(&root.headers, base.starts_with("https://"));
+
+    let html = String::from_utf8_lossy(&root.body).into_owned();
+    let same_origin: Vec<String> = script_srcs(&html).iter().filter_map(|s| resolve_same_origin(s, &origin, "/")).collect();
+    report.scripts_found = same_origin.len();
+
+    for script_path in same_origin.into_iter().take(MAX_SCRIPTS) {
+        let Some(f) = get(&client, &format!("{base}{script_path}")).await else {
+            report.scripts_skipped += 1;
+            continue;
+        };
+        report.scripts_checked += 1;
+        let js = String::from_utf8_lossy(&f.body).into_owned();
+        if let Some(map) = exposed_map(&client, &base, &origin, &script_path, &js).await {
+            report.exposed_maps.push(ExposedMap { script: script_path.clone(), map });
+        }
+        report.secrets.extend(find_secrets(&script_path, &js));
+    }
+
+    Ok(report)
+}
+
+pub fn describe(r: &Report) -> String {
+    let mut o = String::new();
+    let _ = writeln!(o, "\nWicketgate audit of {}", r.target);
+
+    let _ = writeln!(o, "\nLeaked paths ({} of {} bait paths answered)", r.leaks_checked, r.leaks_checked + r.leaks_skipped);
+    if r.leaks.is_empty() {
+        let _ = writeln!(o, "  none found");
+    } else {
+        for l in &r.leaks {
+            let _ = writeln!(o, "  {:<30} {}", l.path, l.status);
+        }
+    }
+    if r.leaks_skipped > 0 {
+        let _ = writeln!(o, "  {} path(s) did not answer and were skipped", r.leaks_skipped);
+    }
+
+    if !r.root_reachable {
+        let _ = writeln!(o, "\nCould not fetch {}/: {}", r.target, r.root_error.as_deref().unwrap_or("no response"));
+        let _ = writeln!(o, "Security headers, source maps and script secrets were not checked.");
+        return o;
+    }
+
+    let _ = writeln!(o, "\nSecurity headers on /");
+    for h in &r.headers {
+        let status = if h.present {
+            "present"
+        } else if h.applicable {
+            "missing"
+        } else {
+            "n/a (plain http)"
+        };
+        let _ = writeln!(o, "  {:<58} {status}", h.name);
+    }
+
+    let _ = writeln!(o, "\nSource maps ({} of {} same-origin scripts checked)", r.scripts_checked, r.scripts_found);
+    if r.exposed_maps.is_empty() {
+        let _ = writeln!(o, "  none found");
+    } else {
+        for m in &r.exposed_maps {
+            let _ = writeln!(o, "  {} -> {}", m.script, m.map);
+        }
+    }
+    if r.scripts_skipped > 0 {
+        let _ = writeln!(o, "  {} script(s) did not answer and were skipped", r.scripts_skipped);
+    }
+
+    let _ = writeln!(o, "\nSecrets shipped to the browser (heuristic: can miss real secrets and flag things that are not)");
+    if r.secrets.is_empty() {
+        let _ = writeln!(o, "  none found");
+    } else {
+        for s in &r.secrets {
+            let _ = writeln!(o, "  {:<24} {:<20} {}", s.script, s.kind, s.preview);
+        }
+    }
+    o
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::{Read, Write};
+    use std::net::{SocketAddr, TcpListener};
+
+    use super::*;
+
+    #[test]
+    fn resolving_relative_references() {
+        assert_eq!(resolve_rel("/", "app.js"), "/app.js");
+        assert_eq!(resolve_rel("/assets/app.js", "app.js.map"), "/assets/app.js.map");
+        assert_eq!(resolve_rel("/a/b/c.js", "../d.js"), "/a/d.js");
+        assert_eq!(normalize("/a/./b/../c"), "/a/c");
+    }
+
+    #[test]
+    fn same_origin_resolution_rejects_other_hosts() {
+        let origin = "https://site.example";
+        assert_eq!(resolve_same_origin("/app.js", origin, "/"), Some("/app.js".into()));
+        assert_eq!(resolve_same_origin("app.js", origin, "/static/x.html"), Some("/static/app.js".into()));
+        assert_eq!(resolve_same_origin("https://site.example/x.js", origin, "/"), Some("/x.js".into()));
+        assert_eq!(resolve_same_origin("https://cdn.other/x.js", origin, "/"), None, "a different host is not scanned");
+        assert_eq!(resolve_same_origin("//cdn.other/x.js", origin, "/"), None);
+        assert_eq!(resolve_same_origin("data:text/javascript,1", origin, "/"), None);
+    }
+
+    #[test]
+    fn script_tags_are_found_by_a_plain_scan() {
+        let html = r#"<html><head><script src="/a.js"></script><script type="module" src='/b.js'></script>
+            <div data-src="/not-a-script.js"></div></head></html>"#;
+        assert_eq!(script_srcs(html), vec!["/a.js".to_owned(), "/b.js".to_owned()]);
+    }
+
+    #[test]
+    fn source_map_comment_is_found_and_trimmed() {
+        assert_eq!(source_map_name("var x=1;\n//# sourceMappingURL=app.js.map\n"), Some("app.js.map"));
+        assert_eq!(source_map_name("var x=1;/*# sourceMappingURL=app.js.map */"), Some("app.js.map"));
+        assert_eq!(source_map_name("var x=1;"), None);
+    }
+
+    #[test]
+    fn aws_keys_fire_on_the_real_shape_only() {
+        let hit = find_aws_keys(r#"const k = "AKIAIOSFODNN7EXAMPLE";"#);
+        assert_eq!(hit, vec!["AKIAIOSFODNN7EXAMPLE".to_owned()]);
+        assert!(find_aws_keys("akiaiosfodnn7example").is_empty(), "lowercase is not the real prefix");
+        assert!(find_aws_keys("AKIAIOSFODNN7EXAMP").is_empty(), "too short");
+        assert!(find_aws_keys("xAKIAIOSFODNN7EXAMPLEx").is_empty(), "glued to a longer token");
+    }
+
+    #[test]
+    fn google_keys_fire_on_the_real_shape_only() {
+        let key = "AIzaSyD4K8X2vQbN3cL9mF7hT1wY6eR5uI0oP2s";
+        assert_eq!(find_google_keys(&format!("url += \"{key}\"")), vec![key.to_owned()]);
+        assert!(find_google_keys("AIzaTooShort123").is_empty());
+    }
+
+    #[test]
+    fn stripe_live_keys_fire_but_not_test_keys() {
+        let key = "sk_live_51Hh2Jk3LmnoPQRstuVWXyz1234ABCD";
+        assert_eq!(find_stripe_keys(&format!("stripeKey: '{key}'")), vec![key.to_owned()]);
+        assert!(find_stripe_keys("sk_test_51Hh2Jk3LmnoPQRstuVWXyz1234ABCD").is_empty(), "a test key is not a live leak");
+        assert!(find_stripe_keys("sk_live_tooshort").is_empty());
+    }
+
+    #[test]
+    fn pem_headers_fire_on_a_private_key_only() {
+        assert_eq!(find_pem_headers("x\n-----BEGIN RSA PRIVATE KEY-----\nMIIE\n"), vec!["-----BEGIN RSA PRIVATE KEY-----".to_owned()]);
+        assert!(find_pem_headers("-----BEGIN CERTIFICATE-----\nMIIE\n-----END CERTIFICATE-----").is_empty(), "a certificate is not a private key");
+    }
+
+    #[test]
+    fn generic_secrets_fire_on_token_shaped_literals_not_labels() {
+        let hit = find_generic_secrets(r#"const apiKey = "sdj29FjaLKq92Jd82ncQ0stU";"#);
+        assert_eq!(hit, vec!["sdj29FjaLKq92Jd82ncQ0stU".to_owned()]);
+        assert!(find_generic_secrets(r#"const apiKeyPlaceholder = "Enter your API key";"#).is_empty(), "a human sentence is not a secret");
+        assert!(find_generic_secrets(r#"const apiKeyLength = 20;"#).is_empty(), "not even a string");
+        assert!(find_generic_secrets(r#"if (apiKey === "short") {}"#).is_empty(), "too short to be a real token");
+    }
+
+    #[test]
+    fn preview_never_shows_the_whole_secret() {
+        assert_eq!(preview("AKIAIOSFODNN7EXAMPLE"), "AKIA…MPLE");
+        assert!(!preview("AKIAIOSFODNN7EXAMPLE").contains("IOSFODNN7EX"));
+    }
+
+    /// A minimal single-request-per-connection HTTP/1.1 server, in the style of
+    /// `tests/proxy.rs`'s hand-rolled backend, for exercising `run()` against real sockets.
+    fn mock(routes: &'static [(&'static str, u16, &'static str, &'static str)]) -> SocketAddr {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                let Ok(mut stream) = stream else { continue };
+                std::thread::spawn(move || {
+                    let mut buf = [0u8; 8192];
+                    let n = stream.read(&mut buf).unwrap_or(0);
+                    let req = String::from_utf8_lossy(&buf[..n]);
+                    let path = req.lines().next().and_then(|l| l.split_whitespace().nth(1)).unwrap_or("/");
+                    let (status, ct, body) =
+                        routes.iter().find(|(p, ..)| *p == path).map_or((404, "text/plain", "not found"), |(_, s, c, b)| (*s, *c, *b));
+                    let reason = if status == 404 { "Not Found" } else { "OK" };
+                    let _ = stream.write_all(
+                        format!(
+                            "HTTP/1.1 {status} {reason}\r\nContent-Type: {ct}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                            body.len()
+                        )
+                        .as_bytes(),
+                    );
+                });
+            }
+        });
+        addr
+    }
+
+    #[tokio::test]
+    async fn a_clean_site_reports_nothing_found() {
+        let addr = mock(&[("/", 200, "text/html", "<html></html>")]);
+        let r = run(&format!("http://{addr}")).await.unwrap();
+        assert!(r.root_reachable);
+        assert!(r.leaks.is_empty());
+        assert!(r.headers.iter().all(|h| !h.present));
+        assert!(r.exposed_maps.is_empty() && r.secrets.is_empty());
+        let text = describe(&r);
+        assert_eq!(text.matches("none found").count(), 3, "{text}");
+    }
+
+    #[tokio::test]
+    async fn finds_a_real_leak_a_header_an_exposed_map_and_a_secret() {
+        let addr = mock(&[
+            ("/", 200, "text/html", "<html><script src=\"/app.js\"></script></html>"),
+            ("/.env", 200, "application/octet-stream", "DB_PASSWORD=hunter2wicketgatetest"),
+            ("/app.js", 200, "application/javascript", "const apiKey = \"sdj29FjaLKq92Jd82ncQ0stU\";\n//# sourceMappingURL=app.js.map"),
+            ("/app.js.map", 200, "application/json", "{}"),
+        ]);
+        let r = run(&format!("http://{addr}")).await.unwrap();
+        assert_eq!(r.leaks.len(), 1, "{:?}", r.leaks);
+        assert_eq!((r.leaks[0].path, r.leaks[0].status), ("/.env", 200));
+        assert_eq!(r.scripts_found, 1);
+        assert_eq!(r.exposed_maps.len(), 1);
+        assert_eq!(r.exposed_maps[0].map, "/app.js.map");
+        assert_eq!(r.secrets.len(), 1);
+        assert_eq!(r.secrets[0].kind, "secret-shaped value");
+        let text = describe(&r);
+        assert!(text.contains("/.env") && text.contains("app.js.map") && text.contains("…"), "{text}");
+    }
+
+    #[tokio::test]
+    async fn a_404_bait_path_and_html_content_are_never_leaks() {
+        let addr = mock(&[("/", 200, "text/html", "<html></html>"), ("/.env", 404, "text/plain", ""), ("/backup.sql", 200, "text/html", "hi")]);
+        let r = run(&format!("http://{addr}")).await.unwrap();
+        assert!(r.leaks.is_empty(), "{:?}", r.leaks);
+        assert!(r.leaks_checked > 0);
+    }
+
+    #[tokio::test]
+    async fn an_unreachable_site_is_reported_not_crashed() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        drop(listener);
+        let r = run(&format!("http://{addr}")).await.unwrap();
+        assert!(!r.root_reachable);
+        assert!(r.root_error.is_some());
+        let text = describe(&r);
+        assert!(text.contains("Could not fetch"), "{text}");
+    }
+
+    #[test]
+    fn the_target_must_name_a_scheme() {
+        assert!(base_url("example.com").is_err());
+        assert!(base_url("http://example.com/").is_ok());
+    }
+}

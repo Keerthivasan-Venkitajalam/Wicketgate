@@ -1,5 +1,6 @@
 //! Wicketgate keeps a small site usable while crawlers hammer it.
 
+mod audit;
 mod bots;
 mod config;
 mod cost;
@@ -69,6 +70,22 @@ enum Command {
         #[arg(default_value = "wicketgate.toml")]
         file: PathBuf,
     },
+    /// Scan a site you own for the kind of exposure that lets someone reverse-engineer or raid it
+    Audit(Audit),
+}
+
+#[derive(Args)]
+struct Audit {
+    /// The site to scan, e.g. https://example.com; defaults to the upstream in --config, or
+    /// Wicketgate's own default
+    #[arg(long, value_name = "URL")]
+    to: Option<String>,
+    /// Settings file, read for its upstream when --to is not given
+    #[arg(long, short, value_name = "FILE")]
+    config: Option<PathBuf>,
+    /// Print the result as JSON
+    #[arg(long)]
+    json: bool,
 }
 
 #[derive(Args)]
@@ -99,6 +116,7 @@ fn main() -> ExitCode {
         Command::Init { file } => init(&file),
         Command::Replay { log, capacity } => replay(&log, capacity),
         Command::Demo { seconds, json, dashboard: d, seed } => dashboard(&d).and_then(|d| demo(seconds, json, d, seed)),
+        Command::Audit(a) => audit(a),
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,
@@ -127,6 +145,22 @@ fn replay(log: &std::path::Path, capacity: f64) -> Result<(), String> {
         replay::run(std::io::BufReader::new(f), &config)?
     };
     print!("{}", replay::describe(&report, &config));
+    Ok(())
+}
+
+fn audit(a: Audit) -> Result<(), String> {
+    let target = match (a.to, a.config.as_deref()) {
+        (Some(to), _) => to,
+        (None, Some(path)) => Config::read(path)?.upstream,
+        (None, None) => Config::default().upstream,
+    };
+    let runtime = tokio::runtime::Builder::new_multi_thread().enable_all().build().map_err(|e| e.to_string())?;
+    let report = runtime.block_on(crate::audit::run(&target))?;
+    if a.json {
+        println!("{}", serde_json::to_string(&report).map_err(|e| e.to_string())?);
+    } else {
+        print!("{}", crate::audit::describe(&report));
+    }
     Ok(())
 }
 
