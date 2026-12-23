@@ -115,6 +115,27 @@ fn simple_site(ms: u64, reply: &'static str) -> SocketAddr {
 
 const OK: &str = "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: 2\r\nConnection: close\r\n\r\nhi";
 
+/// A site that answers by path: `f` sees the path and returns a status, content type and body.
+fn path_site(f: impl Fn(&str) -> (u16, &'static str, &'static str) + Send + Sync + 'static) -> SocketAddr {
+    let (at, hits) = site();
+    let f = std::sync::Arc::new(f);
+    thread::spawn(move || {
+        for mut h in hits {
+            let f = f.clone();
+            thread::spawn(move || {
+                let path = h.head.lines().next().and_then(|l| l.split_whitespace().nth(1)).unwrap_or("/").to_owned();
+                let (status, ct, body) = f(&path);
+                let reason = if status == 404 { "Not Found" } else { "OK" };
+                h.reply(&format!(
+                    "HTTP/1.1 {status} {reason}\r\nContent-Type: {ct}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                ));
+            });
+        }
+    });
+    at
+}
+
 fn open(at: SocketAddr, request: &str) -> BufReader<TcpStream> {
     let mut s = TcpStream::connect(at).unwrap();
     s.set_read_timeout(Some(Duration::from_secs(20))).unwrap();
@@ -335,6 +356,48 @@ fn the_dashboard_and_metrics_answer_locally_only() {
     assert!(m.contains("wicketgate_requests_total{lane=\"stranger\",verdict=\"admit\"} 3"), "{m}");
     let (h, _) = ask(g.dashboard, "GET /api/state HTTP/1.1\r\nHost: evil.example\r\nConnection: close\r\n\r\n");
     assert!(h.starts_with("HTTP/1.1 421"), "{h}");
+}
+
+#[test]
+fn decoys_wait_for_confirmation_catch_reuse_and_report_leaks() {
+    let backend = path_site(|path| match path {
+        "/.env" => (404, "text/plain", ""),
+        "/.git/config" => (200, "text/plain", "a real leak"),
+        _ => (200, "text/html", "hi"),
+    });
+    let g = gate(backend, "decoys = true\nmode = \"protect\"\n");
+    // The patrol takes a moment to confirm each bait path against the real site.
+    let start = Instant::now();
+    let decoyed = loop {
+        let (_, body) = ask(g.at, &get("/.env", ""));
+        if body.contains("wk_") {
+            break body;
+        }
+        assert!(start.elapsed() < Duration::from_secs(10), "never confirmed safe to decoy: {body}");
+        thread::sleep(Duration::from_millis(100));
+    };
+    assert!(decoyed.contains("DB_PASSWORD=wk_"), "{decoyed}");
+    // A path where the real site answers for real is never decoyed.
+    let (h, body) = ask(g.at, &get("/.git/config", ""));
+    assert!(h.starts_with("HTTP/1.1 200") && body == "a real leak", "{h} {body}");
+    // The bait found in the decoy, tried anywhere else, is caught.
+    let stolen = decoyed.lines().find(|l| l.starts_with("DB_PASSWORD=")).unwrap().trim_start_matches("DB_PASSWORD=").to_owned();
+    let (h, body) = ask(g.at, &get("/", &format!("Authorization: Bearer {stolen}\r\n")));
+    assert!(h.starts_with("HTTP/1.1 403") && body.contains("planted secret"), "{h} {body}");
+    // A real credential is never mistaken for bait.
+    let (h, _) = ask(g.at, &get("/", "Authorization: Bearer sk_live_somethingelse\r\n"));
+    assert!(h.starts_with("HTTP/1.1 200"), "{h}");
+    // Both show up on the dashboard.
+    let start = Instant::now();
+    loop {
+        let (_, state) = ask(g.dashboard, "GET /api/state HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n");
+        if state.contains(".git/config") {
+            assert!(state.contains("\"caught\":1"), "{state}");
+            break;
+        }
+        assert!(start.elapsed() < Duration::from_secs(10), "leak never reported");
+        thread::sleep(Duration::from_millis(100));
+    }
 }
 
 #[test]

@@ -48,6 +48,8 @@ pub struct Config {
     pub hosts: Vec<String>,
     pub fetch_lists: bool,
     pub key_file: Option<std::path::PathBuf>,
+    /// Bait at paths nobody honest asks for, confirmed safe before it is ever served.
+    pub decoys: bool,
 }
 
 impl Default for Config {
@@ -69,6 +71,7 @@ impl Default for Config {
             hosts: Vec::new(),
             fetch_lists: true,
             key_file: None,
+            decoys: false,
         }
     }
 }

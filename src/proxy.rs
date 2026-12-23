@@ -11,11 +11,12 @@ use http_body_util::combinators::UnsyncBoxBody;
 use http_body_util::{BodyExt, Full};
 use hyper::body::{Body, Bytes, Frame, Incoming, SizeHint};
 use hyper::header::{self, HeaderMap, HeaderName, HeaderValue};
-use hyper::{Request, Response, StatusCode, Uri, Version};
+use hyper::{Method, Request, Response, StatusCode, Uri, Version};
 use hyper_util::rt::TokioIo;
 
 use crate::config::Mode;
 use crate::config::Trusted;
+use crate::decoy::{self, Kind as DecoyKind};
 use crate::engine::{Answer, Decision, Engine, Visit};
 use crate::gate::Verdict;
 use crate::page;
@@ -80,6 +81,17 @@ impl Proxy {
             headers: req.headers(),
             https,
         });
+        // A bait path never reaches the real site: it already said, more than once, that it
+        // has nothing there. This comes after `arrive`, so reusing a stolen bait value is
+        // still caught even against another decoy.
+        if let Some(kind) = decision.decoy {
+            let reply = if kind == DecoyKind::Login && req.method() == Method::POST {
+                decoy::post_login(req.into_body(), self.engine.baiter()).await
+            } else {
+                decoy::get(kind, self.engine.baiter())
+            };
+            return Ok(reply);
+        }
         match decision.act {
             Verdict::Admit => {}
             Verdict::Wait(s) => return Ok(wait(&decision, s)),

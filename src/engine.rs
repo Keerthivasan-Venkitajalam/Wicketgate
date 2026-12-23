@@ -13,6 +13,7 @@ use hyper::header::{ACCEPT, AUTHORIZATION, COOKIE, USER_AGENT};
 use crate::bots::{self, Directory, Proof};
 use crate::config::{Collectors, Config, Mode};
 use crate::cost::{CostModel, service_time};
+use crate::decoy::{self, Baiter, Checker, Decoys};
 use crate::gate::{Gate, Lane, Request, Verdict};
 use crate::pass::{Kind, PASS_DAYS, Signer, Token, set_cookie, split_cookies};
 use crate::signature::{Keys, Outcome, Signed, origin_of};
@@ -48,6 +49,8 @@ pub struct Decision {
     credential: Option<u64>,
     /// Still counted as work the site has ahead of it.
     queued: std::cell::Cell<bool>,
+    /// Set once the real site has confirmed this path is safe to answer for with bait.
+    pub decoy: Option<decoy::Kind>,
 }
 
 struct Identity {
@@ -72,11 +75,14 @@ struct Inner {
     /// Expected work of the requests the site has not answered yet.
     backlog_ms: f64,
     warning: Option<String>,
+    decoys: Decoys,
 }
 
 pub struct Engine {
     pub config: Config,
     signer: Signer,
+    baiter: Baiter,
+    checker: Checker,
     hasher: RandomState,
     protect: AtomicBool,
     started: Instant,
@@ -106,9 +112,19 @@ impl Engine {
             in_flight: 0,
             backlog_ms: 0.0,
             warning: None,
+            decoys: Decoys::default(),
         };
         let protect = AtomicBool::new(config.mode == Mode::Protect);
-        Self { config, protect, signer: Signer::new(key), hasher: RandomState::new(), started: Instant::now(), inner: Mutex::new(inner) }
+        Self {
+            config,
+            protect,
+            signer: Signer::new(key),
+            baiter: Baiter::new(key),
+            checker: Checker::default(),
+            hasher: RandomState::new(),
+            started: Instant::now(),
+            inner: Mutex::new(inner),
+        }
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, Inner> {
@@ -182,7 +198,38 @@ impl Engine {
 
         let mut inner = self.lock();
         let inner = &mut *inner;
-        let id = self.identify(inner, v, user_agent, unix);
+        // Whoever is asking has, somewhere, found and tried a secret that was never real.
+        // Nothing else needs to be checked, not even whether this path is itself a decoy.
+        let caught = self.config.decoys && self.baiter.reused_in(v.headers);
+        if !caught && let Some(kind) = self.config.decoys.then(|| decoy::lookup(v.path, &self.checker)).flatten() {
+            inner.decoys.serve(unix, kind, v.path);
+            return Decision {
+                lane: Lane::Stranger,
+                verdict: Verdict::Admit,
+                act: Verdict::Admit,
+                expected_ms: 0.0,
+                cookie: None,
+                why: "decoy",
+                wants_page,
+                credential: None,
+                queued: false.into(),
+                decoy: Some(kind),
+            };
+        }
+        let id = if caught {
+            inner.decoys.catch();
+            Identity {
+                lane: Lane::Impostor,
+                visitor: None,
+                waited_s: 0.0,
+                token: None,
+                bot: Some(("Stolen bait".into(), "false")),
+                why: "used a planted secret",
+                credential: None,
+            }
+        } else {
+            self.identify(inner, v, user_agent, unix)
+        };
         let expected_ms = inner.costs.estimate(v.path, v.query);
         let verdict = if id.lane == Lane::Collector && self.config.collectors == Collectors::Block {
             Verdict::Refuse
@@ -253,6 +300,7 @@ impl Engine {
             wants_page,
             credential: id.credential,
             queued: (verdict == Verdict::Admit).into(),
+            decoy: None,
         }
     }
 
@@ -290,6 +338,20 @@ impl Engine {
                 inner.credentials.remove(&old);
             }
         }
+    }
+
+    pub fn baiter(&self) -> &Baiter {
+        &self.baiter
+    }
+
+    pub fn decoy_checker(&self) -> &Checker {
+        &self.checker
+    }
+
+    /// The real site answered where a decoy was expected to be safe: not something to decoy,
+    /// and worth telling the owner about.
+    pub fn note_leak(&self, path: &str, status: u16) {
+        self.lock().decoys.leak(path, status);
     }
 
     pub fn load_ranges(&self, feed: &str, json: &[u8]) -> Result<usize, String> {
@@ -341,6 +403,7 @@ impl Engine {
             "recent": inner.stats.recent().take(14).collect::<Vec<_>>(),
             "addresses": addresses,
             "addresses_brief": brief,
+            "decoys": inner.decoys.snapshot(),
         })
     }
 

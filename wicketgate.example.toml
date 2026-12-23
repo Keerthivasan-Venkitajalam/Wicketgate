@@ -43,5 +43,10 @@ hosts = []
 # so a fake Googlebot can be told from the real one. Refreshed daily.
 fetch_lists = true
 
+# Bait at paths like /.env and /wp-login.php, never served until the real site has
+# confirmed it has nothing there. A fake secret used anywhere else is caught. Off until
+# you turn it on: this probes your own site in the background to check what is safe.
+decoys = false
+
 # Keeps visitors' passes valid across restarts. Created if missing.
 # key_file = "/var/lib/wicketgate/key"

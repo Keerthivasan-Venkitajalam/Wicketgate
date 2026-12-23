@@ -332,6 +332,8 @@ pub async fn run(seconds: u64, dashboard: Option<SocketAddr>, seed: u64, talk: b
         capacity: CORES as f64,
         fetch_lists: false,
         signed_agents: Vec::new(),
+        // The decoy patrol would otherwise probe the simulated site in the background.
+        decoys: false,
         ..Config::default()
     };
     let busy_ms = Arc::new(AtomicU64::new(0));

@@ -3,6 +3,7 @@
 mod bots;
 mod config;
 mod cost;
+mod decoy;
 mod demo;
 mod engine;
 mod fetch;
@@ -221,6 +222,9 @@ async fn serve_all(engine: Arc<Engine>) -> Result<(), String> {
     }
     if c.fetch_lists || !c.signed_agents.is_empty() {
         tokio::spawn(fetch::keep_fresh(engine.clone()));
+    }
+    if c.decoys {
+        tokio::spawn(decoy::patrol(engine.clone()));
     }
     let proxy = tokio::spawn(serve::proxy(front, engine, stopped));
     shutdown().await;
