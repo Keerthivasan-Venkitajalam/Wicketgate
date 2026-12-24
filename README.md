@@ -1,35 +1,34 @@
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/dashboard-dark.png">
-    <img src="docs/dashboard-light.png" alt="Wicketgate's dashboard: returning visitors pass through the gate while crawler requests wait outside" width="860">
-  </picture>
-</p>
+<div align="center">
 
-<h1 align="center">Wicketgate</h1>
+# Wicketgate
 
-<p align="center">Keeps a small website usable while crawlers hammer it.<br>One Rust program. No CAPTCHA, no JavaScript, no account, no cloud.</p>
+### Keeps a small site usable while crawlers hammer it
 
-<p align="center">
-  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-0.1.0-blue?style=for-the-badge" alt="version"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green?style=for-the-badge" alt="license"></a>
-  <a href="https://www.rust-lang.org/"><img src="https://img.shields.io/badge/Rust-1.95%2B-CE422B?style=for-the-badge&logo=rust&logoColor=white" alt="Rust 1.95+"></a>
-  <a href="https://github.com/Keerthivasan-Venkitajalam/Wicketgate/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/Keerthivasan-Venkitajalam/Wicketgate/ci.yml?branch=main&style=for-the-badge&label=CI" alt="CI"></a>
-</p>
+One Rust program that learns what each page costs your server and makes the expensive ones take turns — so people keep browsing while crawlers get the time that is left over. No CAPTCHA, no JavaScript, no account, no cloud.
 
-<p align="center">
-  <a href="#try-it-in-a-minute">Try it</a> •
-  <a href="#whats-in-this-repository">What's inside</a> •
-  <a href="#how-it-works">How it works</a> •
-  <a href="#decoys">Decoys</a> •
-  <a href="#audit">Audit</a> •
-  <a href="#roadmap">Roadmap</a>
-</p>
+[![version](https://img.shields.io/badge/version-0.1.0-blue?style=for-the-badge)](CHANGELOG.md)
+[![license](https://img.shields.io/badge/license-MIT-green?style=for-the-badge)](LICENSE)
+[![Rust](https://img.shields.io/badge/Rust-1.95%2B-CE422B?style=for-the-badge&logo=rust&logoColor=white)](https://www.rust-lang.org/)
+[![Docker](https://img.shields.io/badge/Docker-distroless-2496ED?style=for-the-badge&logo=docker&logoColor=white)](Dockerfile)
+[![CI](https://img.shields.io/github/actions/workflow/status/Keerthivasan-Venkitajalam/Wicketgate/ci.yml?branch=main&style=for-the-badge&label=CI)](https://github.com/Keerthivasan-Venkitajalam/Wicketgate/actions/workflows/ci.yml)
+[![Ask DeepWiki](https://img.shields.io/badge/Ask-DeepWiki-1F6FEB?style=for-the-badge&logo=data:image/svg%2bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0id2hpdGUiPjxwYXRoIGQ9Ik00IDRoMTF2MmgtMTF6TTQgOWgxNnYyaC0xNnpNNCAxNGgxNnYyaC0xNnpNNCAxOWgxMXYyaC0xMXoiLz48L3N2Zz4=&logoColor=white)](https://deepwiki.com/Keerthivasan-Venkitajalam/Wicketgate)
+
+**[Try it](#try-it-in-a-minute)** • [What's inside](#whats-in-this-repository) • [How it works](#how-it-works) • [Decoys](#decoys) • [Audit](#audit) • [Roadmap](#roadmap)
+
+</div>
 
 ---
 
-Wicketgate is a reverse proxy that learns what each kind of page costs your server. When the server runs short of time, the expensive pages take turns: visitors who are already browsing go first, strangers wait a few seconds on a plain HTML page, and cheap pages keep flowing for everybody.
+Wicketgate is a reverse proxy that **learns what each kind of page costs** your server. When the server runs short of time, the expensive pages take turns: visitors who are already browsing go first, strangers wait a few seconds on a plain HTML page, and cheap pages keep flowing for everybody.
 
 It does not try to guess who is human.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/dashboard-dark.png">
+  <img src="docs/dashboard-light.png" alt="Wicketgate's dashboard: returning visitors pass through the gate while crawler requests wait outside" width="820">
+</picture>
+
+<sub>The dashboard: what each page costs, who is waiting, and why each request was let in or not. Returning visitors pass through while crawler requests take turns outside.</sub>
 
 ## What's in this repository
 
