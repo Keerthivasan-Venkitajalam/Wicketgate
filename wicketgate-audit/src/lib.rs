@@ -93,6 +93,34 @@ pub struct SecretFinding {
     pub preview: String,
 }
 
+/// An external script or stylesheet loaded in a way a browser can't protect: without Subresource
+/// Integrity, or over plain http on an https page.
+#[derive(Debug, Serialize)]
+pub struct Subresource {
+    pub url: String,
+    /// "script" or "stylesheet".
+    pub kind: &'static str,
+    pub issue: &'static str,
+}
+
+/// A cookie the home page sets without the attributes that keep it from being read by script or
+/// sent cross-site.
+#[derive(Debug, Serialize)]
+pub struct CookieIssue {
+    pub name: String,
+    /// The protective attributes left off: any of "Secure", "HttpOnly", "SameSite".
+    pub missing: Vec<&'static str>,
+}
+
+/// Server software naming its own version in a response header — a free hint to an attacker about
+/// which known vulnerabilities to try.
+#[derive(Debug, Serialize)]
+pub struct Disclosure {
+    /// "Server" or "X-Powered-By".
+    pub header: &'static str,
+    pub value: String,
+}
+
 #[derive(Debug, Serialize)]
 pub struct Report {
     pub target: String,
@@ -102,6 +130,9 @@ pub struct Report {
     pub leaks_checked: usize,
     pub leaks_skipped: usize,
     pub headers: Vec<HeaderCheck>,
+    pub cookies: Vec<CookieIssue>,
+    pub disclosures: Vec<Disclosure>,
+    pub subresources: Vec<Subresource>,
     pub scripts_found: usize,
     pub scripts_checked: usize,
     pub scripts_skipped: usize,
@@ -119,13 +150,22 @@ impl Report {
             && self.leaks.is_empty()
             && self.exposed_maps.is_empty()
             && self.secrets.is_empty()
+            && self.cookies.is_empty()
+            && self.disclosures.is_empty()
+            && self.subresources.is_empty()
             && self.headers.iter().all(|h| h.present || !h.applicable)
     }
 
     /// How many individual things were found, across leaks, missing headers, exposed maps and
     /// secrets — for a one-line count rather than the full `describe` report.
     pub fn finding_count(&self) -> usize {
-        self.leaks.len() + self.headers.iter().filter(|h| h.applicable && !h.present).count() + self.exposed_maps.len() + self.secrets.len()
+        self.leaks.len()
+            + self.headers.iter().filter(|h| h.applicable && !h.present).count()
+            + self.cookies.len()
+            + self.disclosures.len()
+            + self.subresources.len()
+            + self.exposed_maps.len()
+            + self.secrets.len()
     }
 }
 
@@ -269,16 +309,23 @@ fn script_srcs(html: &str) -> Vec<String> {
     out
 }
 
-/// The value of a `src` attribute in one tag, using a leading space or tab as the attribute
-/// boundary so `data-src=` is not mistaken for it.
+/// The value of a `src` attribute in one tag.
 fn find_src(tag: &str) -> Option<String> {
+    find_attr(tag, "src")
+}
+
+/// The value of attribute `name` (lowercase) in one opening tag, using a leading-whitespace
+/// boundary so `data-src=` is not mistaken for `src=`. The same crude single-tag scan `find_src`
+/// used, generalized so the subresource checks can also read `href`, `rel` and `integrity`.
+fn find_attr(tag: &str, name: &str) -> Option<String> {
     let lower = tag.to_ascii_lowercase();
+    let needle = format!("{name}=");
     let mut from = 0;
-    while let Some(rel) = lower[from..].find("src=") {
+    while let Some(rel) = lower[from..].find(&needle) {
         let at = from + rel;
         let boundary = tag[..at].chars().next_back().is_none_or(|c| c.is_whitespace());
         if boundary {
-            let rest = &tag[at + 4..];
+            let rest = &tag[at + needle.len()..];
             let mut chars = rest.chars();
             if let Some(q) = chars.next() {
                 if q == '"' || q == '\'' {
@@ -292,9 +339,25 @@ fn find_src(tag: &str) -> Option<String> {
                 }
             }
         }
-        from = at + 4;
+        from = at + needle.len();
     }
     None
+}
+
+/// Each `<name…>` opening tag's text (from `<` up to just before `>`), by the same plain scan
+/// `script_srcs` uses, with the same blind spots.
+fn opening_tags<'a>(html: &'a str, name: &str) -> Vec<&'a str> {
+    let lower = html.to_ascii_lowercase();
+    let open = format!("<{name}");
+    let mut out = Vec::new();
+    let mut pos = 0;
+    while let Some(rel) = lower[pos..].find(&open) {
+        let tag_start = pos + rel;
+        let Some(end_rel) = lower[tag_start..].find('>') else { break };
+        out.push(&html[tag_start..tag_start + end_rel]);
+        pos = tag_start + end_rel + 1;
+    }
+    out
 }
 
 /// The name in a trailing `//# sourceMappingURL=...` (or the older `//@`, or a block-comment
@@ -539,6 +602,86 @@ fn header_checks(headers: &HeaderMap, https: bool) -> Vec<HeaderCheck> {
     ]
 }
 
+/// External scripts and stylesheets loaded in a way a browser can't protect: without Subresource
+/// Integrity, or over plain http on an https page. Same-origin resources are not flagged for SRI
+/// — SRI guards against a *third party* changing what it serves, which only matters for a host you
+/// do not control. Uses the same crude tag scan as the script check, with the same blind spots.
+fn subresource_checks(html: &str, origin: &str, https: bool) -> Vec<Subresource> {
+    let mut out = Vec::new();
+    for tag in opening_tags(html, "script") {
+        if let Some(src) = find_attr(tag, "src") {
+            push_subresource(&mut out, src, "script", find_attr(tag, "integrity").is_some(), origin, https);
+        }
+    }
+    for tag in opening_tags(html, "link") {
+        let stylesheet = find_attr(tag, "rel").is_some_and(|r| r.to_ascii_lowercase().split_whitespace().any(|w| w == "stylesheet"));
+        if stylesheet && let Some(href) = find_attr(tag, "href") {
+            push_subresource(&mut out, href, "stylesheet", find_attr(tag, "integrity").is_some(), origin, https);
+        }
+    }
+    out
+}
+
+fn push_subresource(out: &mut Vec<Subresource>, url: String, kind: &'static str, has_integrity: bool, origin: &str, https: bool) {
+    if url.is_empty() || url.starts_with("data:") {
+        return;
+    }
+    if https && url.starts_with("http://") {
+        out.push(Subresource { url, kind, issue: "loaded over plain http on an https page (mixed content)" });
+        return;
+    }
+    let cross_origin =
+        (url.starts_with("http://") || url.starts_with("https://") || url.starts_with("//")) && resolve_same_origin(&url, origin, "/").is_none();
+    if cross_origin && !has_integrity {
+        out.push(Subresource { url, kind, issue: "no Subresource Integrity, so a change at the other host runs unchecked" });
+    }
+}
+
+/// Cookies the home page sets without the attributes that keep them from being read by script or
+/// sent cross-site. Only the `Set-Cookie` headers on `/` are seen; one set later, e.g. after a
+/// sign-in, is not — so a clean result here is "nothing wrong with the cookies the front page
+/// sets", not a guarantee about the whole site.
+fn cookie_checks(headers: &HeaderMap, https: bool) -> Vec<CookieIssue> {
+    let mut out = Vec::new();
+    for v in headers.get_all("set-cookie") {
+        let Ok(s) = v.to_str() else { continue };
+        let name = s.split('=').next().unwrap_or("").trim().to_owned();
+        if name.is_empty() {
+            continue;
+        }
+        let attrs: Vec<String> = s.split(';').skip(1).map(|p| p.trim().to_ascii_lowercase()).collect();
+        let has = |a: &str| attrs.iter().any(|p| p == a || p.starts_with(&format!("{a}=")));
+        let mut missing = Vec::new();
+        if https && !has("secure") {
+            missing.push("Secure");
+        }
+        if !has("httponly") {
+            missing.push("HttpOnly");
+        }
+        if !has("samesite") {
+            missing.push("SameSite");
+        }
+        if !missing.is_empty() {
+            out.push(CookieIssue { name, missing });
+        }
+    }
+    out
+}
+
+/// Response headers that name the server software's version. A bare product name with no version
+/// (`Server: cloudflare`) is left alone; a version number (`Server: nginx/1.25.3`) is the finding.
+fn disclosure_checks(headers: &HeaderMap) -> Vec<Disclosure> {
+    let mut out = Vec::new();
+    for (label, key) in [("Server", "server"), ("X-Powered-By", "x-powered-by")] {
+        if let Some(v) = headers.get(key).and_then(|v| v.to_str().ok())
+            && v.chars().any(|c| c.is_ascii_digit())
+        {
+            out.push(Disclosure { header: label, value: v.to_owned() });
+        }
+    }
+    out
+}
+
 /// Runs the whole scan against `target`, e.g. `https://example.com`.
 pub async fn run(target: &str) -> Result<Report, String> {
     run_as(target, None).await
@@ -584,6 +727,9 @@ pub async fn run_as(target: &str, host: Option<&str>) -> Result<Report, String> 
         leaks_checked,
         leaks_skipped,
         headers: Vec::new(),
+        cookies: Vec::new(),
+        disclosures: Vec::new(),
+        subresources: Vec::new(),
         scripts_found: 0,
         scripts_checked: 0,
         scripts_skipped: 0,
@@ -596,9 +742,13 @@ pub async fn run_as(target: &str, host: Option<&str>) -> Result<Report, String> 
         return Ok(report);
     };
     report.root_reachable = true;
-    report.headers = header_checks(&root.headers, base.starts_with("https://"));
+    let https = base.starts_with("https://");
+    report.headers = header_checks(&root.headers, https);
+    report.cookies = cookie_checks(&root.headers, https);
+    report.disclosures = disclosure_checks(&root.headers);
 
     let html = String::from_utf8_lossy(&root.body).into_owned();
+    report.subresources = subresource_checks(&html, &origin, https);
     let same_origin: Vec<String> = script_srcs(&html).iter().filter_map(|s| resolve_same_origin(s, &origin, "/")).collect();
     report.scripts_found = same_origin.len();
 
@@ -661,6 +811,33 @@ pub fn describe(r: &Report) -> String {
             "n/a (plain http)"
         };
         let _ = writeln!(o, "  {:<58} {status}", h.name);
+    }
+
+    let _ = writeln!(o, "\nCookies set on /");
+    if r.cookies.is_empty() {
+        let _ = writeln!(o, "  none found");
+    } else {
+        for c in &r.cookies {
+            let _ = writeln!(o, "  {:<24} missing {}", c.name, c.missing.join(", "));
+        }
+    }
+
+    let _ = writeln!(o, "\nServer software disclosed");
+    if r.disclosures.is_empty() {
+        let _ = writeln!(o, "  none found");
+    } else {
+        for d in &r.disclosures {
+            let _ = writeln!(o, "  {:<16} {}", d.header, d.value);
+        }
+    }
+
+    let _ = writeln!(o, "\nExternal scripts and styles");
+    if r.subresources.is_empty() {
+        let _ = writeln!(o, "  none found");
+    } else {
+        for s in &r.subresources {
+            let _ = writeln!(o, "  {} ({}) — {}", s.url, s.kind, s.issue);
+        }
     }
 
     let _ = writeln!(o, "\nSource maps ({} of {} same-origin scripts checked)", r.scripts_checked, r.scripts_found);
@@ -830,7 +1007,57 @@ mod tests {
         assert!(!r.is_clean());
         assert_eq!(r.finding_count(), r.headers.iter().filter(|h| h.applicable).count());
         let text = describe(&r);
-        assert_eq!(text.matches("none found").count(), 3, "{text}");
+        // leaks, cookies, server disclosure, external scripts, source maps, secrets.
+        assert_eq!(text.matches("none found").count(), 6, "{text}");
+    }
+
+    #[test]
+    fn subresources_flag_external_without_sri_and_mixed_content() {
+        let origin = "https://site.example";
+        let html = r#"
+            <script src="https://cdn.other/lib.js"></script>
+            <script src="https://cdn.other/ok.js" integrity="sha384-x"></script>
+            <script src="/local.js"></script>
+            <link rel="stylesheet" href="https://cdn.other/style.css">
+            <link rel="stylesheet" href="http://cdn.other/insecure.css">
+            <link rel="icon" href="https://cdn.other/favicon.ico">
+        "#;
+        let found = subresource_checks(html, origin, true);
+        let urls: Vec<&str> = found.iter().map(|s| s.url.as_str()).collect();
+        assert!(urls.contains(&"https://cdn.other/lib.js"), "external script without SRI: {found:?}");
+        assert!(urls.contains(&"https://cdn.other/style.css"), "external style without SRI: {found:?}");
+        assert!(
+            found.iter().any(|s| s.url == "http://cdn.other/insecure.css" && s.issue.contains("mixed content")),
+            "http subresource on https is mixed content: {found:?}"
+        );
+        assert!(!urls.contains(&"https://cdn.other/ok.js"), "an SRI-protected resource is fine");
+        assert!(!urls.contains(&"/local.js"), "a same-origin script is not an SRI finding");
+        assert!(!urls.contains(&"https://cdn.other/favicon.ico"), "a non-stylesheet link is ignored");
+    }
+
+    #[test]
+    fn cookie_checks_flag_missing_flags_only() {
+        let mut headers = HeaderMap::new();
+        headers.append("set-cookie", hyper::header::HeaderValue::from_static("sid=abc; Path=/"));
+        headers.append("set-cookie", hyper::header::HeaderValue::from_static("ok=1; Secure; HttpOnly; SameSite=Lax"));
+        let found = cookie_checks(&headers, true);
+        assert_eq!(found.len(), 1, "only the bare cookie is a finding: {found:?}");
+        assert_eq!(found[0].name, "sid");
+        assert_eq!(found[0].missing, vec!["Secure", "HttpOnly", "SameSite"]);
+        // Over plain http, a missing Secure flag is not held against the site.
+        assert_eq!(cookie_checks(&headers, false)[0].missing, vec!["HttpOnly", "SameSite"]);
+    }
+
+    #[test]
+    fn disclosures_flag_versions_not_bare_names() {
+        let mut with_version = HeaderMap::new();
+        with_version.append("server", hyper::header::HeaderValue::from_static("nginx/1.25.3"));
+        with_version.append("x-powered-by", hyper::header::HeaderValue::from_static("PHP/8.2.1"));
+        assert_eq!(disclosure_checks(&with_version).len(), 2, "both name a version");
+
+        let mut bare = HeaderMap::new();
+        bare.append("server", hyper::header::HeaderValue::from_static("cloudflare"));
+        assert!(disclosure_checks(&bare).is_empty(), "a bare product name with no version is not a finding");
     }
 
     #[tokio::test]
