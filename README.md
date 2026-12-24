@@ -9,6 +9,22 @@
 
 <p align="center">Keeps a small website usable while crawlers hammer it.<br>One Rust program. No CAPTCHA, no JavaScript, no account, no cloud.</p>
 
+<p align="center">
+  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-0.1.0-blue?style=for-the-badge" alt="version"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green?style=for-the-badge" alt="license"></a>
+  <a href="https://www.rust-lang.org/"><img src="https://img.shields.io/badge/Rust-1.95%2B-CE422B?style=for-the-badge&logo=rust&logoColor=white" alt="Rust 1.95+"></a>
+  <a href="https://github.com/Keerthivasan-Venkitajalam/Wicketgate/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/Keerthivasan-Venkitajalam/Wicketgate/ci.yml?branch=main&style=for-the-badge&label=CI" alt="CI"></a>
+</p>
+
+<p align="center">
+  <a href="#try-it-in-a-minute">Try it</a> •
+  <a href="#whats-in-this-repository">What's inside</a> •
+  <a href="#how-it-works">How it works</a> •
+  <a href="#decoys">Decoys</a> •
+  <a href="#audit">Audit</a> •
+  <a href="#roadmap">Roadmap</a>
+</p>
+
 ---
 
 Wicketgate is a reverse proxy that learns what each kind of page costs your server. When the server runs short of time, the expensive pages take turns: visitors who are already browsing go first, strangers wait a few seconds on a plain HTML page, and cheap pages keep flowing for everybody.
