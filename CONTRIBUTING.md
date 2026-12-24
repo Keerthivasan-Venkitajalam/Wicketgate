@@ -1,12 +1,14 @@
 # Contributing
 
-You need Rust 1.95 or later. Nothing else.
+You need Rust 1.95 or later, plus `git` and `tar` on `PATH` for Courier's tests. Nothing else.
+
+This repository is a Cargo workspace: the `wicketgate` gate, the `wicketgate-audit` library, and `courier`. The `shields/` directory is not part of the workspace — each shield builds on its own; see `shields/README.md`.
 
 ```sh
-cargo test                                    # about 40 seconds; one test runs a whole siege
-cargo clippy --all-targets -- -D warnings
-cargo fmt
-cargo run --release -- demo                   # watch it at http://127.0.0.1:9180
+cargo test --workspace                        # a minute or so; one test runs a whole siege, one does a real git push
+cargo clippy --workspace --all-targets -- -D warnings
+cargo fmt --all
+cargo run --release -p wicketgate -- demo     # watch it at http://127.0.0.1:9180
 ```
 
 If you change how requests are decided, run the demo with several crowds and put the results in the pull request:

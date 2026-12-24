@@ -17,3 +17,7 @@ First version.
 - The cache never answers, or is populated by, a `Range` request, and never caches a response the origin already compressed — both documented CDN correctness pitfalls
 - A hidden link on the waiting page, reachable only by something that reads every link on a page without rendering it, leads to a page about `robots.txt` instead of the real site
 - The dashboard shows cache hit rate and how much of its budget is used
+- The repository is now a Cargo workspace. The audit scan behind `wicketgate audit` is extracted into a reusable `wicketgate-audit` library crate; the audit's bait-path and script checks now run concurrently, so a scan against a cost-aware gate no longer multiplies its per-request delay
+- A settings file can now write `dashboard = "off"` to disable the dashboard, matching the `--dashboard off` flag (previously only the flag could; the file form failed to parse)
+- [Courier](courier/) joins the workspace: a self-hosted `git push` deploy tool that fronts every app with Wicketgate and audits it with `wicketgate-audit` on each push
+- [Shields](shields/): measured reverse-engineering hardening demonstrations for Electron (ASAR), native binaries, Android (DEX) and Flutter (Dart AOT) — each with its own before/after evidence against the real extraction tool

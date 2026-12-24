@@ -15,6 +15,17 @@ Wicketgate is a reverse proxy that learns what each kind of page costs your serv
 
 It does not try to guess who is human.
 
+## What's in this repository
+
+The gate is the centre of it, and most of this README is about the gate. Around it, this repository is a small self-hosted security platform — one Cargo workspace, plus a set of standalone demonstrations — where each piece feeds the next:
+
+- **`wicketgate`** — the gate itself, the reverse proxy described below: cost-aware rate limiting, decoys, a response cache, a short-list WAF, and `wicketgate audit`.
+- **[`wicketgate-audit`](wicketgate-audit/)** — the one-shot security scan behind `wicketgate audit` (leaked bait paths, missing security headers, exposed source maps, secrets shipped to the browser), pulled out as a library so other tools can run the exact same check rather than shell out to the CLI.
+- **[`courier`](courier/)** — `git push` to deploy, self-hosted. Every app it deploys is automatically fronted by its own Wicketgate instance, and audited with `wicketgate-audit` the moment it goes live — the result shows up in your `git push` output.
+- **[`shields`](shields/)** — format-specific hardening for code that ships to someone else's machine, where a reverse proxy can't reach: an Electron app, a native binary, an Android build, a Flutter build. Each is a measured demonstration with its own before/after evidence, not a feature of the gate.
+
+Everything a user runs in anger — the gate, the audit, the deploy tool — is real and tested. The shields are honest demonstrations: casual-grade, measured against the real extraction tools, and clear about [the one ceiling they all share](shields/README.md#the-one-ceiling-all-four-share).
+
 ## Try it in a minute
 
 ```sh
@@ -143,9 +154,12 @@ Addresses are kept in memory only, shortened before they are shown, and never wr
 
 What exists today: the gate, decoys, a cache, a short-list WAF, and `wicketgate audit`, a one-shot scan for real leaks, missing security headers, exposed source maps and secrets shipped in your own JavaScript. All of it runs as one program, with one dashboard.
 
-Next, scoped to stay inside what "web" means: real hardening for the JavaScript you ship — identifier renaming and string encryption, not just minification — building on what `audit` can already find. A self-hosted git-push deploy tool is a separate, later effort; real prior art already exists there ([Coolify](https://coolify.io/), [Dokku](https://dokku.com/), [CapRover](https://caprover.com/)), and the honest differentiator is wiring it to the security tooling above, not reinventing deploy mechanics those projects already do well.
+Since then, two of the items that used to sit here as "later" have been built, and both followed the same rule this project holds itself to — nothing claimed without measured evidence:
 
-What is deliberately **not** built, and why: hardening a shipped Electron app, a Flutter mobile build, an Android APK or a native binary against reverse-engineering is a different problem from protecting web traffic — each format (Dart AOT snapshots, DEX bytecode, ASAR archives, WASM) needs its own real engineering and its own real testing against real tools, the way [`bla`](https://github.com/qybaihe/bla) built and measured 26 format-specific shields over time. Claiming that coverage without doing that work would mean shipping numbers nobody checked, which is the one thing this project tries hardest not to do. If it gets built, it will get its own measured evidence table before the README says it works.
+- **[Courier](courier/)**, a self-hosted `git push` deploy tool, now lives in this workspace. It does not try to out-build [Coolify](https://coolify.io/), [Dokku](https://dokku.com/) or [CapRover](https://caprover.com/) at deploy mechanics; its one real differentiator is the thing those don't do — it fronts every app it deploys with Wicketgate automatically and runs `wicketgate-audit` against it on every push, with no reverse-proxy setup by the app owner. It is tested end to end against a real `git` client and a real Wicketgate process.
+- **[Shields](shields/)** now exist for the four reverse-engineering targets that used to be listed here as deliberately unbuilt: a shipped Electron app ([ASAR](shields/electron-asar/)), a [native binary](shields/native/), an [Android build](shields/android/) (DEX bytecode) and a [Flutter build](shields/flutter/) (Dart AOT). Each is built for real and measured against the real extraction tool for its format — `asar extract`, a strings/disassembly scan, `baksmali`, a snapshot scan — with the before/after output in its own README, in the spirit of [`bla`](https://github.com/qybaihe/bla), which built and measured format-specific shields one at a time. They are honest about scope: each is a casual-grade demonstration, not a production feature of the gate, and all four share one ceiling — [you can decrypt anything you can run](shields/README.md#the-one-ceiling-all-four-share). That caveat is stated as plainly in each shield's README as the measured wins are.
+
+Still genuinely not attempted: WASM hardening, and wiring the shields into a single packaging command rather than four separate demonstrations. Those would each need their own measured evidence before this README says they work — the same bar the pieces above had to clear.
 
 **What Wicketgate is not trying to be**: a free replacement for Cloudflare or Vercel in full. Their core value — a global network of data centers with anycast routing, which is how a terabit DDoS attack gets absorbed before it reaches you — is physical infrastructure, not software, and no amount of code run on your own server reproduces it. The pieces above are the self-hosted, single-server subset of that value that software actually can provide.
 
