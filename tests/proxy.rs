@@ -477,6 +477,10 @@ fn the_waiting_pages_hidden_link_is_a_trap_the_real_site_never_sees() {
     let counted = hits.clone();
     let backend = path_site(move |_| {
         counted.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        // Hold the one capacity slot long enough that the flood below reliably piles up behind it
+        // and someone is turned away — an instant reply makes the 503 a race that a slow CI runner
+        // loses, the same slow-page shape `simple_site(150, …)` uses for the other siege tests.
+        thread::sleep(Duration::from_millis(150));
         (200, "text/html", "hi")
     });
     let g = gate(backend, "mode = \"protect\"\ncapacity = 1\ndecoys = true\n");
