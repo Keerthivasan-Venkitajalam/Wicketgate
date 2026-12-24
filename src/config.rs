@@ -34,7 +34,9 @@ pub struct Config {
     pub listen: SocketAddr,
     pub upstream: String,
     pub mode: Mode,
-    /// `None` turns the dashboard off.
+    /// `None` turns the dashboard off. In a settings file, write `dashboard = "off"` for that;
+    /// `--dashboard off` does the same thing on the command line.
+    #[serde(deserialize_with = "deserialize_dashboard")]
     pub dashboard: Option<SocketAddr>,
     pub capacity: f64,
     pub target: f64,
@@ -80,6 +82,26 @@ impl Default for Config {
             cache_mb: 64.0,
             waf: true,
         }
+    }
+}
+
+/// Accepts `dashboard = "off"` as well as an address, the same two forms `--dashboard` takes on
+/// the command line. Plain `Option<SocketAddr>` has no way to spell "off" in TOML: an absent
+/// key falls back to `Config::default`'s dashboard, which is on, and TOML itself has no null.
+fn deserialize_dashboard<'de, D>(deserializer: D) -> Result<Option<SocketAddr>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Raw {
+        Addr(SocketAddr),
+        Text(String),
+    }
+    match Raw::deserialize(deserializer)? {
+        Raw::Addr(a) => Ok(Some(a)),
+        Raw::Text(s) if s.eq_ignore_ascii_case("off") => Ok(None),
+        Raw::Text(s) => Err(serde::de::Error::custom(format!("dashboard: \"{s}\" must be \"off\" or an address like 127.0.0.1:9180"))),
     }
 }
 
@@ -224,6 +246,16 @@ mod tests {
             assert!(e.contains(expect), "{toml}: {e}");
         }
         assert!(toml::from_str::<Config>("capactiy = 3").is_err(), "a misspelt setting is an error");
+    }
+
+    #[test]
+    fn dashboard_off_in_a_settings_file_means_none() {
+        let c: Config = toml::from_str("dashboard = \"off\"").unwrap();
+        assert_eq!(c.dashboard, None);
+        let c: Config = toml::from_str("dashboard = \"OFF\"").unwrap();
+        assert_eq!(c.dashboard, None, "case-insensitive, matching --dashboard off");
+        let e = toml::from_str::<Config>("dashboard = \"sideways\"").unwrap_err().to_string();
+        assert!(e.contains("off") && e.contains("127.0.0.1:9180"), "{e}");
     }
 
     #[test]
