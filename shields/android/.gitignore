@@ -1,0 +1,2 @@
+# Regenerable build + measurement output. Rebuild with ./build.sh.
+build/

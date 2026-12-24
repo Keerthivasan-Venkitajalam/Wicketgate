@@ -1,0 +1,8 @@
+# Build output and regenerable scan artifacts.
+demo_app/build/
+demo_app/.dart_tool/
+artifacts/
+
+# The symbol maps de-obfuscate stack traces back to original names.
+# Treat them like a private key: never commit, never ship.
+debug-info/

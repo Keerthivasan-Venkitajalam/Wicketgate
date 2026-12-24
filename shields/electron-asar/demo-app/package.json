@@ -1,0 +1,7 @@
+{
+  "name": "demo-app",
+  "version": "1.0.0",
+  "description": "Minimal Electron app used as the hardening target. Not meant to be run; it only needs to be real, readable source packed into a real ASAR archive.",
+  "main": "src/main.js",
+  "license": "MIT"
+}

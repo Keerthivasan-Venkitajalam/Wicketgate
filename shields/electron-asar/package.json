@@ -1,0 +1,16 @@
+{
+  "name": "wicketgate-shield-electron-asar",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A measured hardening pipeline for the ASAR archive format: obfuscate JS, pack, then encrypt the ASAR so `asar extract` cannot recover readable source.",
+  "license": "MIT",
+  "type": "commonjs",
+  "scripts": {
+    "harden": "node harden.js",
+    "verify": "node verify.js"
+  },
+  "devDependencies": {
+    "@electron/asar": "4.3.4",
+    "javascript-obfuscator": "5.12.2"
+  }
+}
