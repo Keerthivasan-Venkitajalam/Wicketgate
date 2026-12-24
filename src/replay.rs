@@ -199,7 +199,7 @@ pub fn run(input: impl BufRead, config: &Config) -> Result<Report, String> {
             *named.entry(b.name).or_default() += 1;
         }
 
-        let used = l.ms.map_or_else(|| if asset { 1.0 } else { crate::cost::UNKNOWN_MS }, |ms| ms + 0.1);
+        let used = l.ms.map_or(if asset { 1.0 } else { crate::cost::UNKNOWN_MS }, |ms| ms + 0.1);
         r.timed |= l.ms.is_some();
         r.origin_ms += used;
         let expected = costs.estimate(&l.path, l.query.as_deref());
