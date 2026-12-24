@@ -3,14 +3,20 @@
 //! headers a browser would otherwise rely on, source maps that hand back the original source,
 //! and secrets shipped straight to the browser.
 //!
-//! This is not `decoy::patrol`, which runs continuously inside the proxy and only decides what
-//! is safe to decoy. `audit` is run once, by hand, against a site you already operate, and
-//! prints what it found. It is not a general-purpose crawler: it fetches the home page, the
-//! known bait paths, and up to 20 same-origin scripts, and never follows a link anywhere else.
+//! This is the scan behind Wicketgate's own `wicketgate audit` command, pulled out into its own
+//! crate so anything else that deploys or operates a site — [Courier](https://github.com/Keerthivasan-Venkitajalam/Wicketgate/tree/main/courier)
+//! runs it against every app right after a deploy — can call the exact same check as a library,
+//! rather than shelling out to the CLI and parsing its text output.
+//!
+//! This is not `decoy::patrol` in the main `wicketgate` crate, which runs continuously inside
+//! the proxy and only decides what is safe to decoy. `run` here is a single pass against a site
+//! you already operate: it fetches the home page, the known bait paths, and up to 20
+//! same-origin scripts, and never follows a link anywhere else.
 
 use std::fmt::Write as _;
 use std::time::Duration;
 
+use futures_util::future::join_all;
 use http_body_util::{BodyExt, Empty, Limited};
 use hyper::body::Bytes;
 use hyper::header::CONTENT_TYPE;
@@ -21,13 +27,41 @@ use hyper_util::client::legacy::connect::HttpConnector;
 use hyper_util::rt::TokioExecutor;
 use serde::Serialize;
 
-use crate::decoy::BAIT_PATHS;
-
-const AGENT: &str = concat!("wicketgate/", env!("CARGO_PKG_VERSION"));
+const AGENT: &str = concat!("wicketgate-audit/", env!("CARGO_PKG_VERSION"));
 const TIMEOUT: Duration = Duration::from_secs(5);
 /// A script this large is not going to be read line by line anyway.
 const MAX_BYTES: usize = 2 * 1024 * 1024;
 const MAX_SCRIPTS: usize = 20;
+
+/// Paths real visitors never ask for on purpose. Kept in sync by hand with the path half of
+/// `wicketgate`'s own `decoy::BAIT_PATHS`, which pairs each one with what to serve a crawler
+/// that uses it; this crate only needs to know whether the real site already answers for one.
+const BAIT_PATHS: &[&str] = &[
+    "/.env",
+    "/.env.local",
+    "/.env.production",
+    "/.env.backup",
+    "/.git/config",
+    "/.git/HEAD",
+    "/.aws/credentials",
+    "/.ssh/id_rsa",
+    "/.docker/config.json",
+    "/config.php.bak",
+    "/config.php.old",
+    "/config.json.bak",
+    "/backup.sql",
+    "/backup.zip",
+    "/database.sql",
+    "/dump.sql",
+    "/wp-login.php",
+    "/wp-admin/",
+    "/administrator/index.php",
+    "/phpmyadmin/",
+    "/admin/login",
+    "/xmlrpc.php",
+    "/server-status",
+    "/.DS_Store",
+];
 
 #[derive(Debug, Serialize)]
 pub struct Leak {
@@ -75,6 +109,26 @@ pub struct Report {
     pub secrets: Vec<SecretFinding>,
 }
 
+impl Report {
+    /// Whether this report found anything worth a human's attention: a real leak, a missing
+    /// applicable header, an exposed source map, or a secret-shaped value. Used by callers like
+    /// Courier that want one yes/no to fold into a short status line, without restating every
+    /// field `describe` already lays out in full.
+    pub fn is_clean(&self) -> bool {
+        self.root_reachable
+            && self.leaks.is_empty()
+            && self.exposed_maps.is_empty()
+            && self.secrets.is_empty()
+            && self.headers.iter().all(|h| h.present || !h.applicable)
+    }
+
+    /// How many individual things were found, across leaks, missing headers, exposed maps and
+    /// secrets — for a one-line count rather than the full `describe` report.
+    pub fn finding_count(&self) -> usize {
+        self.leaks.len() + self.headers.iter().filter(|h| h.applicable && !h.present).count() + self.exposed_maps.len() + self.secrets.len()
+    }
+}
+
 struct Fetched {
     status: u16,
     headers: HeaderMap,
@@ -103,15 +157,19 @@ impl AnyClient {
 }
 
 /// Only scanning the target's own pages, so the simpler provider without post-quantum key
-/// exchange is enough here too (see `fetch::tls`, which this copies).
+/// exchange is enough here too (see `wicketgate`'s own `fetch::tls`, which this copies).
 #[allow(deprecated)]
 fn tls() -> rustls::crypto::CryptoProvider {
     rustls::crypto::ring::default_provider()
 }
 
-async fn get(client: &AnyClient, url: &str) -> Option<Fetched> {
+async fn get(client: &AnyClient, url: &str, host_override: Option<&str>) -> Option<Fetched> {
     let uri: Uri = url.parse().ok()?;
-    let req = Request::get(uri).header("user-agent", AGENT).body(Empty::<Bytes>::new()).ok()?;
+    let mut builder = Request::get(uri).header("user-agent", AGENT);
+    if let Some(host) = host_override {
+        builder = builder.header(hyper::header::HOST, host);
+    }
+    let req = builder.body(Empty::<Bytes>::new()).ok()?;
     let work = async move {
         let res = match client {
             AnyClient::Http(c) => c.request(req).await.ok()?,
@@ -253,13 +311,13 @@ fn source_map_name(js: &str) -> Option<&str> {
 
 /// Whether the source map a script points to is actually fetchable. A `data:` URL is already
 /// embedded in the script itself, so it counts as exposed without a fetch.
-async fn exposed_map(client: &AnyClient, base: &str, origin: &str, script_path: &str, js: &str) -> Option<String> {
+async fn exposed_map(client: &AnyClient, base: &str, origin: &str, script_path: &str, js: &str, host_override: Option<&str>) -> Option<String> {
     let name = source_map_name(js)?;
     if name.starts_with("data:") {
         return Some("inline (data: URL in the script itself)".to_owned());
     }
     let map_path = resolve_same_origin(name, origin, script_path)?;
-    let f = get(client, &format!("{base}{map_path}")).await?;
+    let f = get(client, &format!("{base}{map_path}"), host_override).await?;
     (200..300).contains(&f.status).then_some(map_path)
 }
 
@@ -483,13 +541,31 @@ fn header_checks(headers: &HeaderMap, https: bool) -> Vec<HeaderCheck> {
 
 /// Runs the whole scan against `target`, e.g. `https://example.com`.
 pub async fn run(target: &str) -> Result<Report, String> {
+    run_as(target, None).await
+}
+
+/// Like `run`, but every request carries `host` as its `Host` header instead of letting it
+/// default to `target`'s own authority. For auditing one app behind a server that answers for
+/// several on the same address and routes by `Host` — Courier's own static origin listener,
+/// for instance — where `target` alone would not say which app to check.
+pub async fn run_as(target: &str, host: Option<&str>) -> Result<Report, String> {
     let base = base_url(target)?;
     let client = AnyClient::for_target(&base)?;
     let origin = origin_of(&base).ok_or_else(|| format!("\"{base}\" has no host to scan"))?;
 
+    // Concurrent, not one at a time: against a target that holds unfamiliar requests to be
+    // fair to everyone else (exactly what a cost-aware gate like Wicketgate's own does for
+    // traffic it has no history on yet), running ~20 bait-path checks in sequence can turn a
+    // few seconds of real delay per request into minutes overall. Run independently of each
+    // other, the wall-clock cost is whatever the slowest single one costs, not their sum.
     let (mut leaks, mut leaks_checked, mut leaks_skipped) = (Vec::new(), 0usize, 0usize);
-    for (path, _kind) in BAIT_PATHS {
-        match get(&client, &format!("{base}{path}")).await {
+    let bait_fetches = BAIT_PATHS.iter().map(|path| {
+        let client = &client;
+        let base = &base;
+        async move { (*path, get(client, &format!("{base}{path}"), host).await) }
+    });
+    for (path, fetched) in join_all(bait_fetches).await {
+        match fetched {
             Some(f) => {
                 leaks_checked += 1;
                 if (200..300).contains(&f.status) && !is_html(&f.headers) {
@@ -515,7 +591,7 @@ pub async fn run(target: &str) -> Result<Report, String> {
         secrets: Vec::new(),
     };
 
-    let Some(root) = get(&client, &format!("{base}/")).await else {
+    let Some(root) = get(&client, &format!("{base}/"), host).await else {
         report.root_error = Some("no response (timed out, refused, or the address does not resolve)".to_owned());
         return Ok(report);
     };
@@ -526,17 +602,28 @@ pub async fn run(target: &str) -> Result<Report, String> {
     let same_origin: Vec<String> = script_srcs(&html).iter().filter_map(|s| resolve_same_origin(s, &origin, "/")).collect();
     report.scripts_found = same_origin.len();
 
-    for script_path in same_origin.into_iter().take(MAX_SCRIPTS) {
-        let Some(f) = get(&client, &format!("{base}{script_path}")).await else {
-            report.scripts_skipped += 1;
-            continue;
-        };
-        report.scripts_checked += 1;
-        let js = String::from_utf8_lossy(&f.body).into_owned();
-        if let Some(map) = exposed_map(&client, &base, &origin, &script_path, &js).await {
-            report.exposed_maps.push(ExposedMap { script: script_path.clone(), map });
+    // Independent per script, same reasoning as the bait paths above: fetched concurrently so
+    // a gate holding each of them doesn't turn into a multiple of its per-request delay.
+    let script_fetches = same_origin.into_iter().take(MAX_SCRIPTS).map(|script_path| {
+        let client = &client;
+        let base = &base;
+        let origin = &origin;
+        async move {
+            let f = get(client, &format!("{base}{script_path}"), host).await?;
+            let js = String::from_utf8_lossy(&f.body).into_owned();
+            let map = exposed_map(client, base, origin, &script_path, &js, host).await.map(|map| ExposedMap { script: script_path.clone(), map });
+            Some((map, find_secrets(&script_path, &js)))
         }
-        report.secrets.extend(find_secrets(&script_path, &js));
+    });
+    for result in join_all(script_fetches).await {
+        match result {
+            None => report.scripts_skipped += 1,
+            Some((map, secrets)) => {
+                report.scripts_checked += 1;
+                report.exposed_maps.extend(map);
+                report.secrets.extend(secrets);
+            }
+        }
     }
 
     Ok(report)
@@ -700,8 +787,8 @@ mod tests {
         assert!(!preview("AKIAIOSFODNN7EXAMPLE").contains("IOSFODNN7EX"));
     }
 
-    /// A minimal single-request-per-connection HTTP/1.1 server, in the style of
-    /// `tests/proxy.rs`'s hand-rolled backend, for exercising `run()` against real sockets.
+    /// A minimal single-request-per-connection HTTP/1.1 server, in the style of `wicketgate`'s
+    /// own black-box proxy tests, for exercising `run()` against real sockets.
     fn mock(routes: &'static [(&'static str, u16, &'static str, &'static str)]) -> SocketAddr {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let addr = listener.local_addr().unwrap();
@@ -737,8 +824,41 @@ mod tests {
         assert!(r.leaks.is_empty());
         assert!(r.headers.iter().all(|h| !h.present));
         assert!(r.exposed_maps.is_empty() && r.secrets.is_empty());
+        // Not `is_clean()`: a bare response with none of the security headers set is exactly
+        // what "missing an applicable header" means, so it is correctly not a clean bill of
+        // health — see `a_site_with_every_header_set_and_nothing_leaked_is_reported_clean`.
+        assert!(!r.is_clean());
+        assert_eq!(r.finding_count(), r.headers.iter().filter(|h| h.applicable).count());
         let text = describe(&r);
         assert_eq!(text.matches("none found").count(), 3, "{text}");
+    }
+
+    #[tokio::test]
+    async fn a_site_with_every_header_set_and_nothing_leaked_is_reported_clean() {
+        let headers = "Content-Security-Policy: default-src 'self'\r\nX-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\nX-Frame-Options: DENY\r\n";
+        // `mock` only sets Content-Type per route, so this builds the response by hand instead,
+        // to add the extra headers this test needs before the body.
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let real_addr = listener.local_addr().unwrap();
+        std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                let Ok(mut stream) = stream else { continue };
+                let mut buf = [0u8; 8192];
+                let _ = stream.read(&mut buf);
+                let body = "<html></html>";
+                let _ = stream.write_all(
+                    format!(
+                        "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\n{headers}Content-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                        body.len()
+                    )
+                    .as_bytes(),
+                );
+            }
+        });
+        let r = run(&format!("http://{real_addr}")).await.unwrap();
+        assert!(r.headers.iter().all(|h| h.present || !h.applicable), "{:?}", r.headers);
+        assert!(r.is_clean(), "{r:?}");
+        assert_eq!(r.finding_count(), 0);
     }
 
     #[tokio::test]
@@ -757,6 +877,8 @@ mod tests {
         assert_eq!(r.exposed_maps[0].map, "/app.js.map");
         assert_eq!(r.secrets.len(), 1);
         assert_eq!(r.secrets[0].kind, "secret-shaped value");
+        assert!(!r.is_clean());
+        assert!(r.finding_count() >= 3, "at least the leak, the map and the secret: {}", r.finding_count());
         let text = describe(&r);
         assert!(text.contains("/.env") && text.contains("app.js.map") && text.contains("…"), "{text}");
     }
@@ -777,6 +899,7 @@ mod tests {
         let r = run(&format!("http://{addr}")).await.unwrap();
         assert!(!r.root_reachable);
         assert!(r.root_error.is_some());
+        assert!(!r.is_clean(), "an unreachable site is not reported clean");
         let text = describe(&r);
         assert!(text.contains("Could not fetch"), "{text}");
     }

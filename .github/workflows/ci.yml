@@ -30,10 +30,10 @@ jobs:
           persist-credentials: false
       - run: rustup toolchain install stable --profile minimal --component clippy,rustfmt && rustup default stable
         shell: bash
-      - run: cargo fmt --check
-      - run: cargo clippy --locked --all-targets -- -D warnings
-      - name: Unit tests, black-box proxy tests, and the crawler siege
-        run: cargo test --locked
+      - run: cargo fmt --all --check
+      - run: cargo clippy --locked --workspace --all-targets -- -D warnings
+      - name: Unit tests, black-box proxy tests, the crawler siege, Courier's own real git push
+        run: cargo build --locked --workspace && cargo test --locked --workspace
 
   oldest-rust:
     runs-on: ubuntu-24.04
@@ -48,7 +48,7 @@ jobs:
         run: |
           v=$(sed -n 's/^rust-version = "\(.*\)"/\1/p' Cargo.toml)
           rustup toolchain install "$v" --profile minimal
-          cargo "+$v" check --locked
+          cargo "+$v" check --locked --workspace
 
   image:
     runs-on: ubuntu-24.04

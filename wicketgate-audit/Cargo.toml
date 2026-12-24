@@ -1,0 +1,21 @@
+[package]
+name = "wicketgate-audit"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.95"
+description = "The scan behind `wicketgate audit`, as a library: a one-shot, read-only check for bait paths that leak, missing security headers, exposed source maps, and secrets shipped to the browser."
+license = "MIT"
+repository = "https://github.com/Keerthivasan-Venkitajalam/Wicketgate"
+
+[dependencies]
+futures-util = { version = "0.3.34", default-features = false, features = ["std"] }
+http-body-util = "0.1.5"
+hyper = { version = "1.13.1", features = ["http1", "client"] }
+hyper-rustls = { version = "0.27.11", default-features = false, features = ["http1", "ring", "webpki-tokio", "tls12"] }
+hyper-util = { version = "0.1.22", features = ["client-legacy", "http1", "tokio"] }
+rustls = { version = "0.23.49", default-features = false, features = ["ring"] }
+serde = { version = "1.0.230", features = ["derive"] }
+tokio = { version = "1.55.0", features = ["rt", "time"] }
+
+[dev-dependencies]
+tokio = { version = "1.55.0", features = ["rt-multi-thread", "macros"] }

@@ -1,6 +1,5 @@
 //! Wicketgate keeps a small site usable while crawlers hammer it.
 
-mod audit;
 mod bots;
 mod cache;
 mod config;
@@ -157,11 +156,11 @@ fn audit(a: Audit) -> Result<(), String> {
         (None, None) => Config::default().upstream,
     };
     let runtime = tokio::runtime::Builder::new_multi_thread().enable_all().build().map_err(|e| e.to_string())?;
-    let report = runtime.block_on(crate::audit::run(&target))?;
+    let report = runtime.block_on(wicketgate_audit::run(&target))?;
     if a.json {
         println!("{}", serde_json::to_string(&report).map_err(|e| e.to_string())?);
     } else {
-        print!("{}", crate::audit::describe(&report));
+        print!("{}", wicketgate_audit::describe(&report));
     }
     Ok(())
 }
