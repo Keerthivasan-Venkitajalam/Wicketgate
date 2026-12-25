@@ -21,3 +21,8 @@ First version.
 - A settings file can now write `dashboard = "off"` to disable the dashboard, matching the `--dashboard off` flag (previously only the flag could; the file form failed to parse)
 - [Courier](courier/) joins the workspace: a self-hosted `git push` deploy tool that fronts every app with Wicketgate and audits it with `wicketgate-audit` on each push
 - [Shields](shields/): measured reverse-engineering hardening demonstrations for Electron (ASAR), native binaries, Android (DEX) and Flutter (Dart AOT) — each with its own before/after evidence against the real extraction tool
+- `audit` now also checks external scripts and styles for Subresource Integrity and mixed content, cookie flags (`Secure`/`HttpOnly`/`SameSite`), server-version disclosure, a Permissions-Policy header, a non-`nosniff` X-Content-Type-Options value, and the strength of a present CSP (`unsafe-inline`/`unsafe-eval`/bare `*`) and HSTS (short `max-age`, missing `includeSubDomains`)
+- [`wicketgate-web`](wicketgate-web/): a browser front door for the audit — paste a URL, get the report as a page or as JSON — with a timeout, a concurrency cap, and a [Dockerfile and deploy guide](wicketgate-web/DEPLOY.md)
+- [`adapters/node`](adapters/node/) (`@wicketgate/node`): the cost-aware gate as one-line middleware for Express, Fastify, Koa and raw `node:http`, with zero runtime dependencies
+- [`adapters/python`](adapters/python/): the same gate as pure-stdlib WSGI (Flask, Django) and ASGI (FastAPI, Starlette) middleware
+- Each adapter is an honest, tested in-process re-implementation of the gate's idea — not a binding to the Rust engine, and without its bot-list checks, decoys, cache or WAF
