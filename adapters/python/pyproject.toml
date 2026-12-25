@@ -1,0 +1,60 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "wicketgate"
+version = "0.1.0"
+description = "Cost-aware rate limiting for Python apps: a lightweight WSGI/ASGI sibling of the Wicketgate reverse proxy. Keeps a site usable under crawler load with no CAPTCHA, no client JavaScript, no account."
+readme = "README.md"
+requires-python = ">=3.8"
+license = { text = "MIT" }
+authors = [{ name = "Keerthivasan Venkitajalam" }]
+keywords = [
+    "rate-limit",
+    "rate-limiting",
+    "wsgi",
+    "asgi",
+    "middleware",
+    "flask",
+    "django",
+    "fastapi",
+    "starlette",
+    "crawler",
+    "bot",
+    "backpressure",
+    "concurrency",
+    "503",
+    "retry-after",
+    "wicketgate",
+]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Topic :: Internet :: WWW/HTTP :: WSGI :: Middleware",
+    "Topic :: Internet :: Proxy Servers",
+    "Typing :: Typed",
+]
+dependencies = []
+
+[project.optional-dependencies]
+dev = ["pytest>=7"]
+
+[project.urls]
+Homepage = "https://github.com/Keerthivasan-Venkitajalam/Wicketgate"
+Repository = "https://github.com/Keerthivasan-Venkitajalam/Wicketgate"
+Source = "https://github.com/Keerthivasan-Venkitajalam/Wicketgate/tree/main/adapters/python"
+"Bug Tracker" = "https://github.com/Keerthivasan-Venkitajalam/Wicketgate/issues"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/wicketgate"]
+
+[tool.hatch.build.targets.sdist]
+include = ["src/wicketgate", "README.md", "LICENSE", "tests"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
