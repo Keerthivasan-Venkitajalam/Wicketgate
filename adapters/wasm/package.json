@@ -1,0 +1,52 @@
+{
+  "name": "@wicketgate/wasm",
+  "version": "0.1.0",
+  "description": "The real Wicketgate decision engine (the Rust wicketgate-core) compiled to WebAssembly, so Node, Deno, Bun and browsers all run the exact same measured gate — not a reimplementation.",
+  "keywords": [
+    "wasm",
+    "webassembly",
+    "wasm-bindgen",
+    "rate-limit",
+    "rate-limiting",
+    "crawler",
+    "bot",
+    "backpressure",
+    "concurrency",
+    "503",
+    "retry-after",
+    "edge",
+    "wicketgate"
+  ],
+  "license": "MIT",
+  "author": "Keerthivasan Venkitajalam",
+  "type": "commonjs",
+  "main": "./pkg/wicketgate_wasm.js",
+  "types": "./pkg/wicketgate_wasm.d.ts",
+  "files": [
+    "pkg",
+    "src",
+    "Cargo.toml",
+    "build.sh",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "build": "wasm-pack build --target nodejs",
+    "build:web": "wasm-pack build --target web --out-dir pkg-web",
+    "build:bundler": "wasm-pack build --target bundler --out-dir pkg-bundler",
+    "test": "node --test test/gate.test.cjs"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Keerthivasan-Venkitajalam/Wicketgate.git",
+    "directory": "adapters/wasm"
+  },
+  "homepage": "https://github.com/Keerthivasan-Venkitajalam/Wicketgate/tree/main/adapters/wasm#readme",
+  "bugs": {
+    "url": "https://github.com/Keerthivasan-Venkitajalam/Wicketgate/issues"
+  },
+  "__note__": "The shippable npm package is the generated pkg/ directory, which wasm-pack writes with its own package.json next to the .wasm. This top-level manifest is the source/build manifest: it documents how to produce pkg/ (npm run build) and how to run the tests against it (npm test)."
+}

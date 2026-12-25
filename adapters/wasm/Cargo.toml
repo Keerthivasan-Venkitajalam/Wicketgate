@@ -1,0 +1,36 @@
+[package]
+name = "wicketgate-wasm"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.95"
+description = "The real Wicketgate decision engine (wicketgate-core) compiled to WebAssembly with wasm-bindgen, so Node, Deno, Bun and browsers all run the exact same measured Rust gate — not a reimplementation."
+license = "MIT"
+repository = "https://github.com/Keerthivasan-Venkitajalam/Wicketgate"
+keywords = ["wasm", "webassembly", "rate-limiting", "edge", "crawler"]
+categories = ["wasm", "web-programming"]
+
+# This crate is its OWN workspace root, deliberately NOT a member of the main
+# Wicketgate workspace. A cdylib built for wasm32 wants different profiles and a
+# different lockfile than the Tokio proxy; keeping it separate means `cargo build`
+# at the repo root is untouched by anything here.
+[workspace]
+
+[lib]
+# cdylib is what wasm-bindgen/wasm-pack link into a `.wasm` module.
+crate-type = ["cdylib"]
+
+[dependencies]
+# The one measured brain — the exact same crate the Rust proxy and the edge
+# adapter use. No reimplementation.
+wicketgate-core = { path = "../../wicketgate-core" }
+# The JS <-> WASM bridge. `js-sys` is wasm-bindgen's own companion crate (same
+# project) for building/reading plain JS objects (Object, Array, Reflect,
+# Uint8Array) so the API hands JS idiomatic values rather than opaque handles.
+wasm-bindgen = "0.2"
+js-sys = "0.3"
+
+[profile.release]
+# Small, self-contained wasm: optimize for size and strip with LTO.
+opt-level = "s"
+lto = true
+codegen-units = 1

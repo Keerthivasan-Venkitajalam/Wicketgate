@@ -1,0 +1,10 @@
+# Rust build output
+/target
+
+# wasm-pack output (generated; rebuild with `wasm-pack build`)
+/pkg
+/pkg-web
+/pkg-bundler
+
+# Node
+/node_modules
