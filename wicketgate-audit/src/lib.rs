@@ -10,8 +10,8 @@
 //!
 //! This is not `decoy::patrol` in the main `wicketgate` crate, which runs continuously inside
 //! the proxy and only decides what is safe to decoy. `run` here is a single pass against a site
-//! you already operate: it fetches the home page, the known bait paths, and up to 20
-//! same-origin scripts, and never follows a link anywhere else.
+//! you already operate: it fetches the home page (reading the secrets in its inline scripts too),
+//! the known bait paths, and up to 20 same-origin scripts, and never follows a link anywhere else.
 
 use std::fmt::Write as _;
 use std::time::Duration;
@@ -348,6 +348,39 @@ fn script_srcs(html: &str) -> Vec<String> {
             out.push(src);
         }
         pos = tag_start + end_rel + 1;
+    }
+    out
+}
+
+/// The text content of each inline `<script>` on the page: the ones with no `src`, whose body
+/// sits between the opening and closing tags. External scripts (`<script src="...">`) are fetched
+/// and scanned on their own; this is what catches a secret written straight into the page — an
+/// inline `<script>window.STRIPE_KEY = "..."</script>`, or a server-rendered JSON config block
+/// such as Next.js's `__NEXT_DATA__` — which the external-script scan never sees.
+///
+/// The same crude, parser-free scan as `script_srcs`, with the same blind spots: a `>` inside an
+/// attribute value ends the opening tag early, a `</script>` inside a string literal ends the body
+/// early, and a script element assembled by other script after load is not here to be read. Good
+/// enough to read a secret that was written into the page, not a substitute for rendering it.
+fn inline_scripts(html: &str) -> Vec<&str> {
+    let lower = html.to_ascii_lowercase();
+    let mut out = Vec::new();
+    let mut pos = 0;
+    while let Some(rel) = lower[pos..].find("<script") {
+        let tag_start = pos + rel;
+        let Some(open_end_rel) = lower[tag_start..].find('>') else { break };
+        let open_end = tag_start + open_end_rel;
+        let tag = &html[tag_start..open_end];
+        let body_start = open_end + 1;
+        let Some(close_rel) = lower[body_start..].find("</script") else { break };
+        let close = body_start + close_rel;
+        if find_src(tag).is_none() {
+            let body = &html[body_start..close];
+            if !body.trim().is_empty() {
+                out.push(body);
+            }
+        }
+        pos = close + "</script".len();
     }
     out
 }
@@ -901,6 +934,15 @@ pub async fn run_as(target: &str, host: Option<&str>) -> Result<Report, String> 
 
     let html = String::from_utf8_lossy(&root.body).into_owned();
     report.subresources = subresource_checks(&html, &origin, https);
+
+    // Secrets written straight into the page, not only into a separate .js file: an inline
+    // <script> block, or a server-rendered JSON config. The same detectors — and the same honesty
+    // about their limits — as the external-script scan below; this just reads the bodies the home
+    // page already handed us, so it costs no extra request.
+    for body in inline_scripts(&html) {
+        report.secrets.extend(find_secrets("(inline script on /)", body));
+    }
+
     let same_origin: Vec<String> = script_srcs(&html).iter().filter_map(|s| resolve_same_origin(s, &origin, "/")).collect();
     report.scripts_found = same_origin.len();
 
@@ -1061,6 +1103,27 @@ mod tests {
         let html = r#"<html><head><script src="/a.js"></script><script type="module" src='/b.js'></script>
             <div data-src="/not-a-script.js"></div></head></html>"#;
         assert_eq!(script_srcs(html), vec!["/a.js".to_owned(), "/b.js".to_owned()]);
+    }
+
+    #[test]
+    fn inline_scripts_are_read_but_external_ones_are_left_to_the_fetch() {
+        let html = r#"<html><head>
+            <script src="/app.js"></script>
+            <script>window.STRIPE_KEY = "sk_live_51Hh2Jk3LmnoPQRstuVWXyz1234ABCD";</script>
+            <script>var config = { apiKey: "sdj29FjaLKq92Jd82ncQ0stU" };</script>
+            <script>   </script>
+        </head></html>"#;
+        let bodies = inline_scripts(html);
+        // The src= script is skipped (it is fetched and scanned on its own); the whitespace-only
+        // script is skipped; the two real inline bodies are returned.
+        assert_eq!(bodies.len(), 2, "{bodies:?}");
+        assert!(bodies[0].contains("sk_live_"), "{bodies:?}");
+        assert!(bodies[1].contains("apiKey"), "{bodies:?}");
+        // And they feed the existing detectors unchanged: the Stripe signature and the generic
+        // secret-shaped literal are both found, with their value previewed, not shown whole.
+        let found: Vec<_> = bodies.iter().flat_map(|b| find_secrets("(inline)", b)).collect();
+        assert!(found.iter().any(|s| s.kind == "Stripe live key"), "{found:?}");
+        assert!(found.iter().any(|s| s.kind == "secret-shaped value"), "{found:?}");
     }
 
     #[test]
@@ -1346,6 +1409,26 @@ mod tests {
         assert!(r.finding_count() >= 3, "at least the leak, the map and the secret: {}", r.finding_count());
         let text = describe(&r);
         assert!(text.contains("/.env") && text.contains("app.js.map") && text.contains("…"), "{text}");
+    }
+
+    #[tokio::test]
+    async fn an_inline_script_secret_is_found_without_a_second_fetch() {
+        // The home page ships an AWS key inline, and references no external script at all, so the
+        // only way to catch it is to read the page body itself.
+        let addr = mock(&[(
+            "/",
+            200,
+            "text/html",
+            "<html><body><script>var cfg={region:\"us-east-1\",key:\"AKIAIOSFODNN7EXAMPLE\"}</script></body></html>",
+        )]);
+        let r = run(&format!("http://{addr}")).await.unwrap();
+        assert_eq!(r.scripts_found, 0, "no external scripts to fetch: {:?}", r.secrets);
+        assert_eq!(r.secrets.len(), 1, "{:?}", r.secrets);
+        assert_eq!(r.secrets[0].kind, "AWS access key");
+        assert!(r.secrets[0].script.contains("inline"), "{:?}", r.secrets[0]);
+        assert!(!r.is_clean());
+        let text = describe(&r);
+        assert!(text.contains("AKIA…MPLE"), "{text}");
     }
 
     #[tokio::test]
