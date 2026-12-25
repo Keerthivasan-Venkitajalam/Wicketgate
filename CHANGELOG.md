@@ -25,4 +25,7 @@ First version.
 - [`wicketgate-web`](wicketgate-web/): a browser front door for the audit — paste a URL, get the report as a page or as JSON — with a timeout, a concurrency cap, and a [Dockerfile and deploy guide](wicketgate-web/DEPLOY.md)
 - [`adapters/node`](adapters/node/) (`@wicketgate/node`): the cost-aware gate as one-line middleware for Express, Fastify, Koa and raw `node:http`, with zero runtime dependencies
 - [`adapters/python`](adapters/python/): the same gate as pure-stdlib WSGI (Flask, Django) and ASGI (FastAPI, Starlette) middleware
-- Each adapter is an honest, tested in-process re-implementation of the gate's idea — not a binding to the Rust engine, and without its bot-list checks, decoys, cache or WAF
+- Each in-process adapter (Node, Python) is an honest, tested re-implementation of the gate's idea — not a binding to the Rust engine, and without its bot-list checks, decoys, cache or WAF
+- [`wicketgate-core`](wicketgate-core/): the gate's decision logic (cost budget, per-route cost learning, signed passes, waiting page) as a pure, dependency-light Rust crate (`hmac` + `sha2` only) that compiles to `wasm32-unknown-unknown` — one measured engine other runtimes embed
+- [`adapters/cloudflare`](adapters/cloudflare/): the real gate at the edge — a Rust Cloudflare Worker running `wicketgate-core` with the shared budget in a Durable Object; verified by a `wrangler` dry-run build (deploy needs your own Cloudflare account)
+- [`adapters/wasm`](adapters/wasm/) (`@wicketgate/wasm`): `wicketgate-core` compiled to WebAssembly so Node, Deno, Bun and the browser run the actual Rust engine (not a reimplementation), with a passing Node test suite against the wasm output
