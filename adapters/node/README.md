@@ -70,6 +70,79 @@ app.listen(3000);
 It also works with bare `node:http` and Connect — the middleware is
 `(req, res, next)` and reads/writes only the standard request/response surface.
 
+## Other servers: Fastify, Koa, raw `node:http`
+
+The same gate ships thin adapters for the other common Node servers. Each wraps
+the identical core — one concurrency budget, one learned cost table, the same
+signed returning-visitor cookie and waiting page — so you pick the import that
+matches your server and nothing else changes. These adapters add **no runtime
+dependency** on Fastify or Koa; they are duck-typed to just the request/reply
+surface they touch, so the package stays zero-dependency.
+
+### Fastify
+
+A plugin that enforces the gate in an `onRequest` hook (before routing):
+
+```ts
+import Fastify from 'fastify';
+import { fastifyWicketgate } from '@wicketgate/node/fastify';
+
+const app = Fastify();
+await app.register(fastifyWicketgate, {
+  mode: 'protect',
+  capacity: 8,
+  secret: process.env.WICKET_SECRET,
+});
+
+app.get('/', async () => 'hello');
+// app.wicketgate.stats() -> a live snapshot of what the gate has seen
+await app.listen({ port: 3000 });
+```
+
+### Koa
+
+Middleware you `app.use()` before your routes:
+
+```ts
+import Koa from 'koa';
+import { koaWicketgate } from '@wicketgate/node/koa';
+
+const app = new Koa();
+const gate = koaWicketgate({
+  mode: 'protect',
+  capacity: 8,
+  secret: process.env.WICKET_SECRET,
+});
+app.use(gate);
+// gate.stats() -> a live snapshot of what the gate has seen
+
+app.listen(3000);
+```
+
+### Raw `node:http`
+
+`guard(handler, options)` wraps a plain `(req, res)` request listener:
+
+```ts
+import { createServer } from 'node:http';
+import { guard } from '@wicketgate/node/http';
+
+const app = guard(
+  (req, res) => {
+    res.setHeader('Content-Type', 'text/plain');
+    res.end('hello');
+  },
+  { mode: 'protect', capacity: 8, secret: process.env.WICKET_SECRET },
+);
+
+createServer(app).listen(3000);
+// app.stats() -> a live snapshot of what the gate has seen
+```
+
+All four entry points — `@wicketgate/node` (Express/Connect), `/fastify`,
+`/koa` and `/http` — share one implementation; the options, `stats()` and the
+`observe` → `protect` adoption path below are the same for each.
+
 ### Start in observe mode
 
 Like the proxy, the safe way to adopt it is to watch first. In `observe` mode

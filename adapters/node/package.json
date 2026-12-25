@@ -7,6 +7,9 @@
     "rate-limiting",
     "express",
     "connect",
+    "fastify",
+    "koa",
+    "http",
     "middleware",
     "crawler",
     "bot",
@@ -30,6 +33,18 @@
     "./express": {
       "types": "./dist/express.d.ts",
       "import": "./dist/express.js"
+    },
+    "./fastify": {
+      "types": "./dist/fastify.d.ts",
+      "import": "./dist/fastify.js"
+    },
+    "./koa": {
+      "types": "./dist/koa.d.ts",
+      "import": "./dist/koa.js"
+    },
+    "./http": {
+      "types": "./dist/http.d.ts",
+      "import": "./dist/http.js"
     }
   },
   "files": [
@@ -56,6 +71,7 @@
   },
   "devDependencies": {
     "@types/node": "^22.10.2",
+    "fastify": "^5.12.10",
     "tsx": "^4.19.2",
     "typescript": "^5.7.2"
   }
