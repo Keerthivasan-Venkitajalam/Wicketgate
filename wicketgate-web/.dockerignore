@@ -1,0 +1,13 @@
+# The build context is the repository root (docker build -f wicketgate-web/Dockerfile .),
+# so these patterns keep the big, irrelevant trees out of what gets sent to the daemon.
+# The one thing the build DOES need from the root is the workspace sources + Cargo.lock,
+# so do not ignore those.
+target
+**/target
+.git
+.github
+docs
+**/node_modules
+shields/flutter/demo_app/build
+**/*.log
+.DS_Store
