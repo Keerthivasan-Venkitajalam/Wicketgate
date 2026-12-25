@@ -1661,6 +1661,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "wicketgate-core"
+version = "0.1.0"
+dependencies = [
+ "hmac",
+ "sha2",
+]
+
+[[package]]
 name = "wicketgate-web"
 version = "0.1.0"
 dependencies = [

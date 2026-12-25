@@ -1,0 +1,15 @@
+[package]
+name = "wicketgate-core"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.95"
+description = "The portable, pure-Rust engine behind the Wicketgate cost-aware gate: no network, no clock, no threads, no randomness — compiles to wasm32-unknown-unknown so the same measured logic can run on the edge (Cloudflare Workers) or in any JS runtime via WebAssembly."
+license = "MIT"
+repository = "https://github.com/Keerthivasan-Venkitajalam/Wicketgate"
+keywords = ["rate-limiting", "wasm", "edge", "crawler", "no-std"]
+categories = ["wasm", "web-programming", "algorithms"]
+
+[dependencies]
+# Both compile cleanly to wasm32-unknown-unknown and pull in no OS/getrandom.
+hmac = "0.13.0"
+sha2 = "0.11.3"
