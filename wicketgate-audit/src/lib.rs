@@ -121,6 +121,38 @@ pub struct Disclosure {
     pub value: String,
 }
 
+/// A directive inside a Content-Security-Policy that is present but weak enough to undercut the
+/// header it sits in. Only ever reported when a CSP is actually set — a site with no CSP at all is
+/// already covered by `header_checks`, not here.
+#[derive(Debug, Serialize)]
+pub struct CspWeakness {
+    /// The directive at fault: "script-src" or "default-src".
+    pub directive: &'static str,
+    /// What is wrong with it: "allows 'unsafe-inline'", "allows 'unsafe-eval'", or "uses a bare
+    /// * source".
+    pub issue: &'static str,
+}
+
+/// A Strict-Transport-Security header that is present but weaker than it should be: too short a
+/// `max-age`, or no `includeSubDomains`. Only reported when the header is actually set and the
+/// target is https — its absence (or presence over plain http, where a browser ignores it) is a
+/// matter for `header_checks`, not here.
+#[derive(Debug, Serialize)]
+pub struct HstsWeakness {
+    pub issue: &'static str,
+}
+
+/// A security header that is set but to a value a browser treats as no protection at all, such as
+/// X-Content-Type-Options set to anything other than `nosniff`. This is a separate finding from
+/// the header being absent, which `header_checks` already reports.
+#[derive(Debug, Serialize)]
+pub struct WeakHeaderValue {
+    pub header: &'static str,
+    pub value: String,
+    /// The one value the header has to carry to do its job.
+    pub expected: &'static str,
+}
+
 #[derive(Debug, Serialize)]
 pub struct Report {
     pub target: String,
@@ -130,6 +162,9 @@ pub struct Report {
     pub leaks_checked: usize,
     pub leaks_skipped: usize,
     pub headers: Vec<HeaderCheck>,
+    pub csp_weaknesses: Vec<CspWeakness>,
+    pub hsts_weaknesses: Vec<HstsWeakness>,
+    pub weak_header_values: Vec<WeakHeaderValue>,
     pub cookies: Vec<CookieIssue>,
     pub disclosures: Vec<Disclosure>,
     pub subresources: Vec<Subresource>,
@@ -142,9 +177,10 @@ pub struct Report {
 
 impl Report {
     /// Whether this report found anything worth a human's attention: a real leak, a missing
-    /// applicable header, an exposed source map, or a secret-shaped value. Used by callers like
-    /// Courier that want one yes/no to fold into a short status line, without restating every
-    /// field `describe` already lays out in full.
+    /// applicable header, a header set to a value that does nothing, a weak CSP or HSTS, an exposed
+    /// source map, or a secret-shaped value. Used by callers like Courier that want one yes/no to
+    /// fold into a short status line, without restating every field `describe` already lays out in
+    /// full.
     pub fn is_clean(&self) -> bool {
         self.root_reachable
             && self.leaks.is_empty()
@@ -153,11 +189,15 @@ impl Report {
             && self.cookies.is_empty()
             && self.disclosures.is_empty()
             && self.subresources.is_empty()
+            && self.csp_weaknesses.is_empty()
+            && self.hsts_weaknesses.is_empty()
+            && self.weak_header_values.is_empty()
             && self.headers.iter().all(|h| h.present || !h.applicable)
     }
 
-    /// How many individual things were found, across leaks, missing headers, exposed maps and
-    /// secrets — for a one-line count rather than the full `describe` report.
+    /// How many individual things were found, across leaks, missing headers, weak header values,
+    /// weak CSP and HSTS directives, exposed maps and secrets — for a one-line count rather than
+    /// the full `describe` report.
     pub fn finding_count(&self) -> usize {
         self.leaks.len()
             + self.headers.iter().filter(|h| h.applicable && !h.present).count()
@@ -166,6 +206,9 @@ impl Report {
             + self.subresources.len()
             + self.exposed_maps.len()
             + self.secrets.len()
+            + self.csp_weaknesses.len()
+            + self.hsts_weaknesses.len()
+            + self.weak_header_values.len()
     }
 }
 
@@ -598,8 +641,107 @@ fn header_checks(headers: &HeaderMap, https: bool) -> Vec<HeaderCheck> {
         HeaderCheck { name: "X-Content-Type-Options", present: present("x-content-type-options"), applicable: true },
         HeaderCheck { name: "Strict-Transport-Security", present: present("strict-transport-security"), applicable: https },
         HeaderCheck { name: "Referrer-Policy", present: present("referrer-policy"), applicable: true },
+        HeaderCheck { name: "Permissions-Policy", present: present("permissions-policy"), applicable: true },
         HeaderCheck { name: "Clickjacking protection (X-Frame-Options or frame-ancestors)", present: frame_blocked, applicable: true },
     ]
+}
+
+/// Weak directives inside a Content-Security-Policy that IS set: `'unsafe-inline'` or
+/// `'unsafe-eval'` in `script-src`/`default-src`, or a bare `*` source there. Those two directives
+/// are the ones that gate script execution — the sharpest end of a CSP — so a `*` or an `unsafe-`
+/// keyword in them is what turns a policy into window dressing.
+///
+/// Crude, not a real CSP parser: directives are split on `;` and sources on whitespace (which is
+/// how the grammar actually separates them), the `script-src`/`default-src` precedence a browser
+/// applies is not modelled — each directive is judged on its own — and no other directive is looked
+/// at, so an `'unsafe-inline'` in `style-src` is deliberately left alone (it cannot run script).
+/// `'unsafe-inline'` is NOT flagged when the same directive also carries a nonce- or hash-source,
+/// because every browser that understands those ignores `'unsafe-inline'` there — flagging it would
+/// fire on the healthy "nonce plus an `'unsafe-inline'` fallback for old browsers" pattern.
+fn csp_weaknesses(csp: &str) -> Vec<CspWeakness> {
+    let mut out = Vec::new();
+    for directive in csp.split(';') {
+        let lower = directive.to_ascii_lowercase();
+        let mut parts = lower.split_whitespace();
+        let label = match parts.next() {
+            Some("script-src") => "script-src",
+            Some("default-src") => "default-src",
+            _ => continue,
+        };
+        let sources: Vec<&str> = parts.collect();
+        let has_nonce_or_hash =
+            sources.iter().any(|s| s.starts_with("'nonce-") || s.starts_with("'sha256-") || s.starts_with("'sha384-") || s.starts_with("'sha512-"));
+        if sources.contains(&"'unsafe-inline'") && !has_nonce_or_hash {
+            out.push(CspWeakness { directive: label, issue: "allows 'unsafe-inline'" });
+        }
+        if sources.contains(&"'unsafe-eval'") {
+            out.push(CspWeakness { directive: label, issue: "allows 'unsafe-eval'" });
+        }
+        if sources.contains(&"*") {
+            out.push(CspWeakness { directive: label, issue: "uses a bare * source" });
+        }
+    }
+    out
+}
+
+/// 180 days in seconds — the lower bound below which an HSTS `max-age` is short enough to be worth
+/// flagging (the preload list itself asks for a year; this is the more forgiving "at least browsers
+/// won't forget in a week" bar).
+const HSTS_MIN_SECONDS: u64 = 15_552_000;
+
+/// The `max-age` value from an HSTS header, in seconds, or `None` if there is no readable digit run
+/// after `max-age=`. A value with digits that overflow `u64` is read as "very large" rather than
+/// unreadable, so a deliberately huge `max-age` is not mistaken for a missing one.
+fn hsts_max_age(lower: &str) -> Option<u64> {
+    let idx = lower.find("max-age=")?;
+    let rest = lower[idx + "max-age=".len()..].trim_start_matches('"');
+    let digits: String = rest.chars().take_while(char::is_ascii_digit).collect();
+    if digits.is_empty() {
+        return None;
+    }
+    Some(digits.parse().unwrap_or(u64::MAX))
+}
+
+/// Weaknesses in a Strict-Transport-Security header that IS present. A short (or absent) `max-age`
+/// means a browser stops forcing https again too soon; no `includeSubDomains` leaves every
+/// subdomain reachable over plain http even once the apex is pinned.
+///
+/// Crude, not a full RFC 6797 parser: the value is lowercased, `max-age` is read as the first run
+/// of digits after `max-age=` (ignoring the surrounding quoted-string form a browser also accepts),
+/// and `includeSubDomains` is matched as a bare directive between `;` separators. A header malformed
+/// in a way a browser would reject outright might be read more leniently here, but a header this
+/// short is rarely malformed in a way that changes the verdict.
+fn hsts_weaknesses(value: &str) -> Vec<HstsWeakness> {
+    let lower = value.to_ascii_lowercase();
+    let mut out = Vec::new();
+    match hsts_max_age(&lower) {
+        Some(secs) if secs < HSTS_MIN_SECONDS => {
+            out.push(HstsWeakness { issue: "max-age is below 180 days, so a browser stops forcing https sooner than it should" });
+        }
+        None => {
+            out.push(HstsWeakness { issue: "no readable max-age, so a browser pins https for no time at all" });
+        }
+        _ => {}
+    }
+    if !lower.split(';').any(|p| p.trim() == "includesubdomains") {
+        out.push(HstsWeakness { issue: "no includeSubDomains, so subdomains stay reachable over plain http" });
+    }
+    out
+}
+
+/// Security headers that are present but carry a value a browser treats as no protection. Only
+/// X-Content-Type-Options is judged this way: its one working value is `nosniff`, so anything else
+/// is as good as the header being absent — but absent is a separate `header_checks` finding, so a
+/// value this check fires on is genuinely "set, yet doing nothing".
+fn weak_header_values(headers: &HeaderMap) -> Vec<WeakHeaderValue> {
+    let mut out = Vec::new();
+    if let Some(v) = headers.get("x-content-type-options").and_then(|v| v.to_str().ok()) {
+        let v = v.trim();
+        if !v.eq_ignore_ascii_case("nosniff") {
+            out.push(WeakHeaderValue { header: "X-Content-Type-Options", value: v.to_owned(), expected: "nosniff" });
+        }
+    }
+    out
 }
 
 /// External scripts and stylesheets loaded in a way a browser can't protect: without Subresource
@@ -727,6 +869,9 @@ pub async fn run_as(target: &str, host: Option<&str>) -> Result<Report, String> 
         leaks_checked,
         leaks_skipped,
         headers: Vec::new(),
+        csp_weaknesses: Vec::new(),
+        hsts_weaknesses: Vec::new(),
+        weak_header_values: Vec::new(),
         cookies: Vec::new(),
         disclosures: Vec::new(),
         subresources: Vec::new(),
@@ -744,6 +889,13 @@ pub async fn run_as(target: &str, host: Option<&str>) -> Result<Report, String> 
     report.root_reachable = true;
     let https = base.starts_with("https://");
     report.headers = header_checks(&root.headers, https);
+    if let Some(csp) = root.headers.get("content-security-policy").and_then(|v| v.to_str().ok()) {
+        report.csp_weaknesses = csp_weaknesses(csp);
+    }
+    if https && let Some(hsts) = root.headers.get("strict-transport-security").and_then(|v| v.to_str().ok()) {
+        report.hsts_weaknesses = hsts_weaknesses(hsts);
+    }
+    report.weak_header_values = weak_header_values(&root.headers);
     report.cookies = cookie_checks(&root.headers, https);
     report.disclosures = disclosure_checks(&root.headers);
 
@@ -811,6 +963,21 @@ pub fn describe(r: &Report) -> String {
             "n/a (plain http)"
         };
         let _ = writeln!(o, "  {:<58} {status}", h.name);
+    }
+
+    let _ = writeln!(o, "\nHeader strength (CSP, HSTS and header values)");
+    if r.csp_weaknesses.is_empty() && r.hsts_weaknesses.is_empty() && r.weak_header_values.is_empty() {
+        let _ = writeln!(o, "  none found");
+    } else {
+        for w in &r.csp_weaknesses {
+            let _ = writeln!(o, "  {:<26} {} {}", "Content-Security-Policy", w.directive, w.issue);
+        }
+        for w in &r.hsts_weaknesses {
+            let _ = writeln!(o, "  {:<26} {}", "Strict-Transport-Security", w.issue);
+        }
+        for w in &r.weak_header_values {
+            let _ = writeln!(o, "  {:<26} set to \"{}\" (expected {})", w.header, w.value, w.expected);
+        }
     }
 
     let _ = writeln!(o, "\nCookies set on /");
@@ -1007,8 +1174,8 @@ mod tests {
         assert!(!r.is_clean());
         assert_eq!(r.finding_count(), r.headers.iter().filter(|h| h.applicable).count());
         let text = describe(&r);
-        // leaks, cookies, server disclosure, external scripts, source maps, secrets.
-        assert_eq!(text.matches("none found").count(), 6, "{text}");
+        // leaks, header strength, cookies, server disclosure, external scripts, source maps, secrets.
+        assert_eq!(text.matches("none found").count(), 7, "{text}");
     }
 
     #[test]
@@ -1060,9 +1227,80 @@ mod tests {
         assert!(disclosure_checks(&bare).is_empty(), "a bare product name with no version is not a finding");
     }
 
+    #[test]
+    fn csp_quality_flags_weak_script_sources_only() {
+        // A tight policy on the script-gating directives: nothing to report.
+        assert!(csp_weaknesses("default-src 'self'; script-src 'self'; object-src 'none'").is_empty());
+
+        // 'unsafe-inline' in script-src is the finding, named against that directive.
+        let w = csp_weaknesses("script-src 'self' 'unsafe-inline'");
+        assert_eq!(w.len(), 1, "{w:?}");
+        assert_eq!(w[0].directive, "script-src");
+        assert!(w[0].issue.contains("unsafe-inline"), "{:?}", w[0].issue);
+
+        // 'unsafe-eval' in default-src, and a bare * source, are both flagged.
+        assert!(csp_weaknesses("default-src 'self' 'unsafe-eval'").iter().any(|x| x.issue.contains("unsafe-eval")));
+        assert!(csp_weaknesses("script-src *").iter().any(|x| x.issue.contains('*')));
+
+        // Things that are NOT weaknesses: a host wildcard is not a bare *; 'unsafe-inline' is
+        // inert (so not flagged) next to a nonce; and a directive we don't judge is left alone.
+        assert!(csp_weaknesses("script-src https://*.example.com 'self'").is_empty(), "a host wildcard is not a bare *");
+        assert!(csp_weaknesses("script-src 'self' 'nonce-r4nd0m' 'unsafe-inline'").is_empty(), "a nonce makes 'unsafe-inline' inert");
+        assert!(csp_weaknesses("style-src 'unsafe-inline'").is_empty(), "style-src cannot run script, so it is not judged here");
+    }
+
+    #[test]
+    fn hsts_quality_flags_short_max_age_and_missing_subdomains() {
+        // A strong header: a long max-age with includeSubDomains.
+        assert!(hsts_weaknesses("max-age=31536000; includeSubDomains").is_empty());
+        // Exactly the 180-day threshold is still accepted.
+        assert!(hsts_weaknesses("max-age=15552000; includeSubDomains").is_empty());
+
+        // A short max-age is a finding; a missing includeSubDomains is a finding; a header with
+        // both problems reports both.
+        let short = hsts_weaknesses("max-age=3600; includeSubDomains");
+        assert_eq!(short.len(), 1, "{short:?}");
+        assert!(short[0].issue.contains("180 days"), "{:?}", short[0].issue);
+
+        let no_subdomains = hsts_weaknesses("max-age=31536000");
+        assert_eq!(no_subdomains.len(), 1, "{no_subdomains:?}");
+        assert!(no_subdomains[0].issue.contains("includeSubDomains"), "{:?}", no_subdomains[0].issue);
+
+        assert_eq!(hsts_weaknesses("max-age=100").len(), 2, "short and no includeSubDomains are two findings");
+    }
+
+    #[test]
+    fn x_content_type_options_weak_value_is_flagged_but_nosniff_is_not() {
+        let mut nosniff = HeaderMap::new();
+        nosniff.append("x-content-type-options", hyper::header::HeaderValue::from_static("NoSniff"));
+        assert!(weak_header_values(&nosniff).is_empty(), "nosniff (any case) is the correct value");
+
+        let mut weak = HeaderMap::new();
+        weak.append("x-content-type-options", hyper::header::HeaderValue::from_static("none"));
+        let found = weak_header_values(&weak);
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert_eq!(found[0].header, "X-Content-Type-Options");
+        assert_eq!(found[0].value, "none");
+        assert_eq!(found[0].expected, "nosniff");
+
+        // An absent header is not a value finding — its absence is a header_checks finding instead.
+        assert!(weak_header_values(&HeaderMap::new()).is_empty());
+    }
+
+    #[test]
+    fn permissions_policy_is_a_checked_header() {
+        let mut present = HeaderMap::new();
+        present.append("permissions-policy", hyper::header::HeaderValue::from_static("geolocation=()"));
+        let pp = header_checks(&present, true).into_iter().find(|h| h.name == "Permissions-Policy").expect("checked");
+        assert!(pp.present && pp.applicable);
+
+        let pp = header_checks(&HeaderMap::new(), true).into_iter().find(|h| h.name == "Permissions-Policy").unwrap();
+        assert!(!pp.present && pp.applicable, "a missing Permissions-Policy is an applicable finding");
+    }
+
     #[tokio::test]
     async fn a_site_with_every_header_set_and_nothing_leaked_is_reported_clean() {
-        let headers = "Content-Security-Policy: default-src 'self'\r\nX-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\nX-Frame-Options: DENY\r\n";
+        let headers = "Content-Security-Policy: default-src 'self'\r\nX-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\nPermissions-Policy: geolocation=()\r\nX-Frame-Options: DENY\r\n";
         // `mock` only sets Content-Type per route, so this builds the response by hand instead,
         // to add the extra headers this test needs before the body.
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
