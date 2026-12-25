@@ -1,0 +1,45 @@
+# wicketgate-cloudflare — the real Wicketgate gate at the edge, as a Cloudflare
+# Worker compiled to WebAssembly.
+#
+# IMPORTANT: this is its OWN workspace root (see the empty `[workspace]` table at
+# the bottom). It is deliberately NOT a member of the main Wicketgate Cargo
+# workspace, because it depends on wasm-only crates (`worker`, wasm-bindgen,
+# web-sys, …) that must not be pulled into the native server workspace.
+
+[package]
+name = "wicketgate-cloudflare"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.95"
+description = "Cloudflare Worker (WebAssembly) that fronts an origin with the real Wicketgate cost-aware gate. A Durable Object owns a single wicketgate-core Gate so the in-flight budget and learned per-route costs are shared across every edge request."
+license = "MIT"
+repository = "https://github.com/Keerthivasan-Venkitajalam/Wicketgate"
+keywords = ["cloudflare", "workers", "wasm", "edge", "rate-limiting"]
+categories = ["wasm", "web-programming"]
+publish = false
+
+[lib]
+# Cloudflare Workers load a WebAssembly `cdylib`. `worker-build` post-processes
+# the compiled .wasm into the module + JS shim that wrangler uploads.
+crate-type = ["cdylib"]
+
+[dependencies]
+# The portable, pure, wasm-compilable decision engine — the exact same brain the
+# native Rust proxy runs. Path dep so the edge and the server never drift.
+wicketgate-core = { path = "../../wicketgate-core" }
+# The official Cloudflare workers-rs SDK. Re-exports js-sys / wasm-bindgen /
+# web-sys, so this crate needs no direct wasm-bindgen dependency.
+worker = "0.10"
+
+[profile.release]
+# Small, fast-to-load wasm for the edge. We intentionally do NOT set
+# `strip = true`: worker-build runs `wasm-opt`, which strips and needs the
+# `target_features` custom section that `strip = true` would remove (worker-build
+# warns about exactly this).
+opt-level = "s"
+lto = true
+codegen-units = 1
+
+# Making this crate its OWN workspace root keeps its wasm-only dependency tree
+# out of the main Wicketgate workspace. Do not remove.
+[workspace]

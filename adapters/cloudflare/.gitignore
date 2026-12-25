@@ -1,0 +1,9 @@
+# Rust build output
+/target
+
+# worker-build / wrangler output
+/build
+/dist
+
+# Node / wrangler tooling
+/node_modules
