@@ -1,0 +1,62 @@
+{
+  "name": "@wicketgate/node",
+  "version": "0.1.0",
+  "description": "Cost-aware rate limiting for Node apps: a lightweight JavaScript sibling of the Wicketgate reverse proxy. Keeps a site usable under crawler load with no CAPTCHA, no client JavaScript, no account.",
+  "keywords": [
+    "rate-limit",
+    "rate-limiting",
+    "express",
+    "connect",
+    "middleware",
+    "crawler",
+    "bot",
+    "ddos",
+    "backpressure",
+    "concurrency",
+    "503",
+    "retry-after",
+    "wicketgate"
+  ],
+  "license": "MIT",
+  "author": "Keerthivasan Venkitajalam",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./express": {
+      "types": "./dist/express.d.ts",
+      "import": "./dist/express.js"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "node --import tsx --test \"test/*.test.ts\"",
+    "prepublishOnly": "npm run build"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Keerthivasan-Venkitajalam/Wicketgate.git",
+    "directory": "adapters/node"
+  },
+  "homepage": "https://github.com/Keerthivasan-Venkitajalam/Wicketgate/tree/main/adapters/node#readme",
+  "bugs": {
+    "url": "https://github.com/Keerthivasan-Venkitajalam/Wicketgate/issues"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.2",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2"
+  }
+}
