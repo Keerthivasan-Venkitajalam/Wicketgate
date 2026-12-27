@@ -64,6 +64,16 @@ The demo runs on your computer only: a site that can work on two pages at once, 
 
 This is a simulation, not a measurement of a real site. The first seconds are the worst, because nothing is known about the pages yet: in a 25-second run a typical page took 1.2 s. Crawlers get *more* pages too, because the server stops wasting time on pages nobody waits for any more.
 
+## Under siege
+
+[`loadtest`](loadtest/) runs the release binary in front of a simulated site and sends it simulated people and a crawler swarm over real TCP, with a new address on every crawler request.
+
+![Median page time without the gate and with it, in three scenarios](docs/benchmarks/siege.svg)
+
+With about six times more crawler work than the site can do, a typical page went from **11.1 s to 0.4 s** and people opened three times as many. At about forty times, they gave up on **63 %** of pages without the gate and **14 %** with it. The slowest pages barely improve: one in twenty still takes 10 to 12 seconds. After requests from 139,000 different addresses, the gate used 19 MB of memory.
+
+These are the middle results of three runs on one laptop, except memory, which ran once. Everything is in **[docs/benchmarks](docs/benchmarks/)**.
+
 ## See what it would do to your traffic
 
 Nothing to install in front of your site. Give it an access log:
@@ -158,7 +168,7 @@ A short, named-as-incomplete list of structural attack patterns — path travers
 - **Someone new can wait while the site is under load,** usually about four seconds and sometimes longer. Visitors without cookies wait more often.
 - **Command-line tools that are not git** get `503` with `Retry-After` when there is no time. Add their paths to `open`.
 - It is not protection against denial-of-service attacks that fill your network.
-- It is new. I have tested it with simulated crowds and generated logs, not yet on a busy public site. Start in observe mode.
+- It is new. I have tested the release binary with simulated crowds ([benchmarks](docs/benchmarks/)) and generated logs, not yet on a busy public site. Start in observe mode.
 
 ## Speed and size
 

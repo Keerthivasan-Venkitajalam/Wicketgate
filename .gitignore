@@ -2,4 +2,5 @@
 *.log
 /wicketgate.toml
 /courier/courier-data
+/loadtest/results
 .claude/

@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 940 500" font-family="-apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif">
+  <rect x="0.5" y="0.5" width="939" height="499" rx="16" fill="#ffffff" stroke="#e2e8f0"/>
+  <text x="40" y="52" font-size="26" font-weight="700" fill="#0f172a">Wicketgate under siege: how long a typical page takes</text>
+  <text x="40" y="80" font-size="15" fill="#475569">Median page time for simulated people while a crawler swarm hammers the site. Middle of three runs. Lower is better.</text>
+
+  <!-- legend -->
+  <rect x="580" y="100" width="16" height="16" rx="3" fill="#64748b"/>
+  <text x="604" y="113" font-size="14" fill="#334155">without the gate</text>
+  <rect x="740" y="100" width="16" height="16" rx="3" fill="#0d9488"/>
+  <text x="764" y="113" font-size="14" fill="#334155">with the gate</text>
+
+  <!-- y axis grid + ticks (0..15 s), baseline y=430, top y=130, 20px/s -->
+  <g stroke="#e2e8f0" stroke-width="1">
+    <line x1="80" y1="430" x2="900" y2="430"/>
+    <line x1="80" y1="330" x2="900" y2="330"/>
+    <line x1="80" y1="230" x2="900" y2="230"/>
+    <line x1="80" y1="130" x2="900" y2="130"/>
+  </g>
+  <g font-size="13" fill="#94a3b8" text-anchor="end">
+    <text x="70" y="434">0 s</text>
+    <text x="70" y="334">5 s</text>
+    <text x="70" y="234">10 s</text>
+    <text x="70" y="134">15 s</text>
+  </g>
+
+  <!-- Overload -->
+  <rect x="158" y="208" width="64" height="222" rx="4" fill="#64748b"/>
+  <rect x="238" y="422" width="64" height="8" rx="2" fill="#0d9488"/>
+  <text x="190" y="200" font-size="15" font-weight="700" fill="#334155" text-anchor="middle">11.1 s</text>
+  <text x="270" y="414" font-size="15" font-weight="700" fill="#0f766e" text-anchor="middle">0.4 s</text>
+  <text x="230" y="456" font-size="14" font-weight="600" fill="#0f172a" text-anchor="middle">Overload</text>
+  <text x="230" y="474" font-size="12" fill="#64748b" text-anchor="middle">20 req/s · 2 workers</text>
+
+  <!-- Flood -->
+  <rect x="418" y="130" width="64" height="300" rx="4" fill="#64748b"/>
+  <rect x="498" y="322" width="64" height="108" rx="4" fill="#0d9488"/>
+  <text x="450" y="122" font-size="15" font-weight="700" fill="#334155" text-anchor="middle">15.0 s</text>
+  <text x="530" y="314" font-size="15" font-weight="700" fill="#0f766e" text-anchor="middle">5.4 s</text>
+  <text x="490" y="456" font-size="14" font-weight="600" fill="#0f172a" text-anchor="middle">Flood</text>
+  <text x="490" y="474" font-size="12" fill="#64748b" text-anchor="middle">150 req/s · 2 workers</text>
+
+  <!-- Bigsite -->
+  <rect x="678" y="146" width="64" height="284" rx="4" fill="#64748b"/>
+  <rect x="758" y="408" width="64" height="22" rx="4" fill="#0d9488"/>
+  <text x="710" y="138" font-size="15" font-weight="700" fill="#334155" text-anchor="middle">14.2 s</text>
+  <text x="790" y="400" font-size="15" font-weight="700" fill="#0f766e" text-anchor="middle">1.1 s</text>
+  <text x="750" y="456" font-size="14" font-weight="600" fill="#0f172a" text-anchor="middle">Bigger site</text>
+  <text x="750" y="474" font-size="12" fill="#64748b" text-anchor="middle">80 req/s · 6 workers</text>
+
+</svg>

@@ -1,5 +1,5 @@
 [workspace]
-members = ["wicketgate-audit", "courier", "wicketgate-web", "wicketgate-core"]
+members = ["wicketgate-audit", "courier", "wicketgate-web", "wicketgate-core", "loadtest"]
 
 [package]
 name = "wicketgate"
