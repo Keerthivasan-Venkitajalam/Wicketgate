@@ -41,6 +41,10 @@ jobs:
           mkdir "$name"
           cp "target/${{ matrix.target }}/release/${{ matrix.exe }}" README.md LICENSE wicketgate.example.toml contrib/wicketgate.service "$name/"
           if [ "${{ runner.os }}" = Windows ]; then 7z a "$name.zip" "$name"; else tar czf "$name.tar.gz" "$name"; fi
+      - name: Notes from the changelog
+        run: |
+          awk -v v="${GITHUB_REF_NAME#v}" '/^## /{on = ($2 == v); next} on' CHANGELOG.md > notes.md
+          test -s notes.md
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: wicketgate-*.*
@@ -49,7 +53,8 @@ jobs:
           files: |
             wicketgate-*.tar.gz
             wicketgate-*.zip
-          generate_release_notes: true
+          # Every build writes the same text. Generated notes would be added once per build.
+          body_path: notes.md
 
   image:
     runs-on: ubuntu-24.04

@@ -51,7 +51,7 @@ cargo install --git https://github.com/Keerthivasan-Venkitajalam/Wicketgate
 wicketgate demo
 ```
 
-Or take a ready-made program for Linux, Windows or a Mac with Apple silicon from the [releases page](https://github.com/Keerthivasan-Venkitajalam/Wicketgate/releases).
+Or take a ready-made program for Linux, Windows or a Mac with Apple silicon from the [releases page](https://github.com/Keerthivasan-Venkitajalam/Wicketgate/releases), or the container image `ghcr.io/keerthivasan-venkitajalam/wicketgate:0.1.0`.
 
 The demo runs on your computer only: a site that can work on two pages at once, a crawler that uses a new address for every request, and eight simulated people. Watch it at <http://127.0.0.1:9180>.
 
