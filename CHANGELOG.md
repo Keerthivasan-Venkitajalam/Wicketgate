@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.0 – unreleased
+## 0.1.0 – 2026-12-27
 
 First version.
 
@@ -29,5 +29,5 @@ First version.
 - [`wicketgate-core`](wicketgate-core/): the gate's decision logic (cost budget, per-route cost learning, signed passes, waiting page) as a pure, dependency-light Rust crate (`hmac` + `sha2` only) that compiles to `wasm32-unknown-unknown` — one measured engine other runtimes embed
 - [`adapters/cloudflare`](adapters/cloudflare/): the real gate at the edge — a Rust Cloudflare Worker running `wicketgate-core` with the shared budget in a Durable Object; verified by a `wrangler` dry-run build (deploy needs your own Cloudflare account)
 - [`adapters/wasm`](adapters/wasm/) (`@wicketgate/wasm`): `wicketgate-core` compiled to WebAssembly so Node, Deno, Bun and the browser run the actual Rust engine (not a reimplementation), with a passing Node test suite against the wasm output
-- [`loadtest`](loadtest/) runs the release binary under a simulated crawler swarm and measures it from outside; [results](docs/benchmarks/) for three scenarios, three runs each
+- [`loadtest`](loadtest/) runs the release binary under a simulated crawler swarm and measures it from outside; [results](docs/benchmarks/) for five scenarios, three runs each
 - `audit` also scans inline `<script>` bodies for secrets

@@ -252,5 +252,27 @@ fn a_deploy_is_audited_through_a_real_wicketgate_and_the_findings_are_real() {
     assert!(report.contains("/.env"), "{report}");
     assert!(report.contains("AKIA") && report.contains("…"), "a preview of the secret, not the whole thing: {report}");
 
+    // The app's gate must not outlive what started it, or it keeps the port for good.
+    let settings = std::fs::read_to_string(data_dir.join("apps").join("leaky").join("wicketgate.toml")).unwrap();
+    let gate: u16 = settings.split("listen = \"127.0.0.1:").nth(1).and_then(|s| s.split('"').next()).unwrap().parse().unwrap();
+    assert!(answers(gate), "the gate should be up before it is stopped");
+    if cfg!(unix) {
+        // What systemd does to stop a service.
+        assert!(Command::new("kill").args(["-TERM", &d.child.id().to_string()]).status().unwrap().success());
+    } else {
+        // Windows has no such signal, so take the app away. The daemon notices on its next request.
+        app_remove(&data_dir, "leaky");
+        let _ = get(d.public, "/", "127.0.0.1");
+    }
+    let start = Instant::now();
+    while answers(gate) {
+        assert!(start.elapsed() < Duration::from_secs(10), "the gate on port {gate} is still running");
+        std::thread::sleep(Duration::from_millis(50));
+    }
+
     let _ = std::fs::remove_dir_all(&data_dir);
+}
+
+fn answers(port: u16) -> bool {
+    std::net::TcpStream::connect(("127.0.0.1", port)).is_ok()
 }

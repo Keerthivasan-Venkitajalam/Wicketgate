@@ -22,7 +22,8 @@ requests a second and six workers about 10.7.
 | Bigger site | 6 | 24 | 80/s | about 7× |
 
 One crawler in six keeps cookies and waits its turn. The rest ask once and leave after 10 seconds.
-Every crawler request comes from a new address with an ordinary browser's name.
+Every crawler request comes from a new address with an ordinary browser's name. Two more scenarios, further
+down, make every crawler wait.
 
 ## Results
 
@@ -64,6 +65,29 @@ Every crawler request comes from a new address with an ordinary browser's name.
 | How busy the site was | 99 % | 77 % |
 | Gate memory, peak | 62 MB | 13 MB |
 
+**When every crawler waits**
+
+The hardest case for the idea: no crawler gives itself away by leaving early. Same load as Overload and
+Flood, but all of them keep cookies and wait like a browser.
+
+| Overload, every crawler waits | Without the gate | With it |
+|---|---:|---:|
+| Median page time | 15.0 s | **2.3 s** (1.8–3.4) |
+| 95th percentile | 15.0 s | 12.5 s (10.6–13.9) |
+| Pages people opened | 16 (13–16) | **51** (50–52) |
+| Pages people gave up on | 47 % (47–57) | **20 %** (19–20) |
+| Crawler requests that got a page, of about 1,200 | 62 (55–66) | 114 (110–143) |
+
+| Flood, every crawler waits | Without the gate | With it |
+|---|---:|---:|
+| Median page time | nothing loaded | **1.7 s** (0.5–2.4) |
+| 95th percentile | nothing loaded | 9.8 s (4.5–11.2) |
+| Pages people opened | 0 | **42** (29–44) |
+| Pages people gave up on | 100 % | **36 %** (34–44) |
+| Crawler requests that got a page, of about 9,000 | 55 (53–55) | 106 (76–109) |
+
+These ran up to four at a time.
+
 Page times count only pages that loaded. People give up after 15 seconds, and pages still loading
 when a run ended are not counted.
 
@@ -75,7 +99,9 @@ more failed. Its memory went from 9.8 MB to a peak of 19.0 MB. The gate keeps st
 
 ## What the results show
 
-- People open two and a half to five times as many pages with the gate on.
+- People open two and a half to five times as many pages with the gate on in the first three scenarios.
+- **If every crawler waits, the gate still helps but does not solve it.** In the flood, people gave up on
+  more than a third of their pages.
 - **The slowest pages barely improve.** One in twenty still takes 10 to 12 seconds, because someone new
   has to wait while the site is busy.
 - **Crawlers that wait still get in.** They wait like people do, so the gate treats them the same. In
@@ -92,4 +118,4 @@ cargo run -p loadtest -- --seconds 60 --warmup-s 10 --seed 7 --no-memory --swarm
 cargo run -p loadtest -- --seconds 5 --warmup-s 1 --swarm 1 --people 1 --mem-seconds 120 --out memory.json
 ```
 
-The other seeds are 11 and 23.
+The other seeds are 11 and 23. Add `--patient-one-in 1` to make every crawler wait (`patient-*.json`).

@@ -51,6 +51,8 @@ cargo install --git https://github.com/Keerthivasan-Venkitajalam/Wicketgate
 wicketgate demo
 ```
 
+Or take a ready-made program for Linux, Windows or a Mac with Apple silicon from the [releases page](https://github.com/Keerthivasan-Venkitajalam/Wicketgate/releases).
+
 The demo runs on your computer only: a site that can work on two pages at once, a crawler that uses a new address for every request, and eight simulated people. Watch it at <http://127.0.0.1:9180>.
 
 | Eight different crowds, 40 seconds each | Without | With |
@@ -109,17 +111,31 @@ The one setting worth thinking about is `capacity`: how many requests your site 
 Site owners describe the same thing again and again: the crawlers that hurt come from home connections, with a different address and a believable browser name each time.
 
 - One small Forgejo mirror got [745,104 requests and 175 GB of traffic in 24 hours](https://blog.philipp.info/2026/08/residential-proxy-crawlers-on-a-public-forgejo-mirror/). Each address appeared once or twice, so a limit per address never triggered.
-- git.kernel.org gets about 6 million requests a day, of which [about 2 % are legitimate](https://people.kernel.org/monsieuricon/creepy-crawlies). Anubis, a proof-of-work check, stops 66 %; 33 % solve it and get through. Around 14 CPU cores do nothing but render commits.
+- git.kernel.org gets [about 6 million requests a day for random commits](https://people.kernel.org/monsieuricon/creepy-crawlies). Anubis, a proof-of-work check, stops 66 % of them; 33 % solve it and get through. Its administrator estimates that 2 % of all traffic is legitimate. Around 14 CPU cores do nothing but render commits.
 - Another Forgejo owner found that crawlers now run real browsers, [keep the cookie and follow the refresh](https://arthurbrugiere.fr/blog/2026/11/forgejo-against-ai-crawlers-with-caddy/).
 - [39 of 43 libraries, archives and museums](https://www.glamelab.org/products/are-ai-bots-knocking-cultural-heritage-offline/) in a survey saw traffic rise, and 27 of them blamed AI training bots.
 
-What helped several of them was protecting the *expensive addresses*. They found those by hand. Wicketgate finds them by measuring.
+- At Wikimedia, bots make about 35 % of page views and [at least 65 % of the most expensive traffic](https://diff.wikimedia.org/2025/04/01/how-crawlers-impact-the-operations-of-the-wikimedia-projects/).
+
+So Wicketgate goes by cost. It finds the expensive pages by measuring them.
+
+### Try something simpler first
+
+Two of the owners above fixed it without anything like Wicketgate:
+
+- The Forgejo mirror [put Anubis in front](https://blog.philipp.info/2026/08/residential-proxy-crawlers-on-a-public-forgejo-mirror/). Forgejo's CPU use fell by about 99 %.
+- The other owner [asks for a login on the expensive pages](https://arthurbrugiere.fr/blog/2026/11/forgejo-against-ai-crawlers-with-caddy/), with a few lines of Caddy. CPU use went from 118 % to 0.3 %. Gitea has this built in as `REQUIRE_SIGNIN_VIEW = expensive`, which it still calls experimental.
+
+If one of these fits your site, start there. Wicketgate is for sites where those pages have to stay open to people without an account or a puzzle, or where the crawlers solve the puzzle.
+
+The second owner also considered a queue and decided against it, because people would end up behind hundreds of bots. Wicketgate lets returning visitors go first to avoid that. When *every* simulated crawler waited like a browser, people still opened 51 pages instead of 16. At the heaviest load it was 42 instead of none, and they gave up on 36 %.
 
 | | Decides by | Visitors need | Crawler with a real browser |
 |---|---|---|---|
 | Limit per address | Requests per address | – | Passes: one request per address |
 | Proof of work ([Anubis](https://github.com/TecharoHQ/anubis)) | Solving a puzzle | JavaScript, by default | Passes, at some cost in CPU time |
 | Tar pit ([iocaine](https://iocaine.madhouse-project.org/)) | Rules you write | – | Depends on your rules |
+| Login for expensive pages | Whether you have an account | An account | Stopped, unless it has one |
 | **Wicketgate** | What the page costs, and whether there is time | Cookies, only while busy | Gets the time that is left over |
 
 These combine well. A proof of work in front of Wicketgate lowers the number of requests; Wicketgate makes sure that those that pass cannot take the site down.
@@ -166,7 +182,7 @@ A short, named-as-incomplete list of structural attack patterns — path travers
 - **It does not save bandwidth by itself.** Large files that are cheap to produce pass.
 - **A crawler that waits like a person is served like one,** within the time that is left.
 - **Someone new can wait while the site is under load,** usually about four seconds and sometimes longer. Visitors without cookies wait more often.
-- **Command-line tools that are not git** get `503` with `Retry-After` when there is no time. Add their paths to `open`.
+- **Command-line tools that are not git** get `429` with `Retry-After` when there is no time. Add their paths to `open`.
 - It is not protection against denial-of-service attacks that fill your network.
 - It is new. I have tested the release binary with simulated crowds ([benchmarks](docs/benchmarks/)) and generated logs, not yet on a busy public site. Start in observe mode.
 

@@ -91,6 +91,14 @@ impl Daemon {
         }
     }
 
+    /// Stops every app's Wicketgate. Without this they outlive Courier and keep their ports, so
+    /// the next `courier serve` cannot bring those apps back up.
+    async fn stop_all(&self) {
+        for (_, mut child) in self.running.lock().await.drain() {
+            let _ = child.kill().await;
+        }
+    }
+
     async fn ensure_wicketgate(&self, name: &str) -> Result<(), String> {
         let mut running = self.running.lock().await;
         if let Some(child) = running.get_mut(name)
@@ -456,6 +464,22 @@ pub async fn run(daemon: Arc<Daemon>) -> Result<(), String> {
     println!("  origin (local) http://{}", daemon.origin_addr);
     let d1 = daemon.clone();
     let d2 = daemon.clone();
-    tokio::join!(serve_on(public, move |req| handle_public(d1.clone(), req)), serve_on(origin, move |req| handle_origin(d2.clone(), req)),);
+    tokio::select! {
+        _ = async { tokio::join!(serve_on(public, move |req| handle_public(d1.clone(), req)), serve_on(origin, move |req| handle_origin(d2.clone(), req))) } => {}
+        () = asked_to_stop() => daemon.stop_all().await,
+    }
     Ok(())
+}
+
+/// Ctrl-C, or the signal a service manager sends to stop a program.
+async fn asked_to_stop() {
+    #[cfg(unix)]
+    {
+        use tokio::signal::unix::{SignalKind, signal};
+        if let Ok(mut term) = signal(SignalKind::terminate()) {
+            tokio::select! { _ = term.recv() => {}, _ = tokio::signal::ctrl_c() => {} }
+            return;
+        }
+    }
+    let _ = tokio::signal::ctrl_c().await;
 }

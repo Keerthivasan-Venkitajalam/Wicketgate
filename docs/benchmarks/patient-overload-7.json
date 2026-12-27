@@ -1,0 +1,159 @@
+{
+  "version": "0.1.0",
+  "workers": 2,
+  "capacity": 2.0,
+  "seconds": 60,
+  "swarm_per_s": 20.0,
+  "people": 10,
+  "patient_one_in": 1,
+  "seed": 7,
+  "phases": [
+    {
+      "mode": "observe",
+      "client": {
+        "pages": 16,
+        "gave_up": 14,
+        "waited_pages": 0,
+        "gave_up_pct": 46.666666666666664,
+        "p50_ms": 14967.9261,
+        "p95_ms": 14999.5293,
+        "p99_ms": 14999.5293,
+        "max_ms": 14999.5293,
+        "bot_asked": 1200,
+        "bot_got": 62,
+        "bot_got_pct": 5.166666666666667
+      },
+      "origin_busy_pct": 99.45083333333334,
+      "rss_peak_kb": 23752,
+      "rss_mean_kb": 16584,
+      "gate": {
+        "origin_seconds": {
+          "assistant": 0.0,
+          "collector": 0.0,
+          "impostor": 0.0,
+          "newcomer": 0.0,
+          "open": 0.0,
+          "regular": 0.0,
+          "search": 0.0,
+          "stranger": 61.833
+        },
+        "requests": {
+          "assistant": {
+            "admit": 0.0,
+            "refuse": 0.0,
+            "wait": 0.0
+          },
+          "collector": {
+            "admit": 0.0,
+            "refuse": 0.0,
+            "wait": 0.0
+          },
+          "impostor": {
+            "admit": 0.0,
+            "refuse": 0.0,
+            "wait": 0.0
+          },
+          "newcomer": {
+            "admit": 0.0,
+            "refuse": 0.0,
+            "wait": 0.0
+          },
+          "open": {
+            "admit": 0.0,
+            "refuse": 0.0,
+            "wait": 0.0
+          },
+          "regular": {
+            "admit": 0.0,
+            "refuse": 0.0,
+            "wait": 0.0
+          },
+          "search": {
+            "admit": 0.0,
+            "refuse": 0.0,
+            "wait": 0.0
+          },
+          "stranger": {
+            "admit": 171.0,
+            "refuse": 0.0,
+            "wait": 1145.0
+          }
+        }
+      }
+    },
+    {
+      "mode": "protect",
+      "client": {
+        "pages": 51,
+        "gave_up": 13,
+        "waited_pages": 32,
+        "gave_up_pct": 20.3125,
+        "p50_ms": 1837.9405,
+        "p95_ms": 12535.7966,
+        "p99_ms": 14780.8698,
+        "max_ms": 14780.8698,
+        "bot_asked": 1201,
+        "bot_got": 143,
+        "bot_got_pct": 11.906744379683596
+      },
+      "origin_busy_pct": 72.27416666666667,
+      "rss_peak_kb": 14800,
+      "rss_mean_kb": 13076,
+      "gate": {
+        "origin_seconds": {
+          "assistant": 0.0,
+          "collector": 0.0,
+          "impostor": 0.0,
+          "newcomer": 74.367,
+          "open": 0.0,
+          "regular": 0.0,
+          "search": 0.0,
+          "stranger": 12.858
+        },
+        "requests": {
+          "assistant": {
+            "admit": 0.0,
+            "refuse": 0.0,
+            "wait": 0.0
+          },
+          "collector": {
+            "admit": 0.0,
+            "refuse": 0.0,
+            "wait": 0.0
+          },
+          "impostor": {
+            "admit": 0.0,
+            "refuse": 0.0,
+            "wait": 0.0
+          },
+          "newcomer": {
+            "admit": 317.0,
+            "refuse": 0.0,
+            "wait": 5605.0
+          },
+          "open": {
+            "admit": 0.0,
+            "refuse": 0.0,
+            "wait": 0.0
+          },
+          "regular": {
+            "admit": 0.0,
+            "refuse": 0.0,
+            "wait": 0.0
+          },
+          "search": {
+            "admit": 0.0,
+            "refuse": 0.0,
+            "wait": 0.0
+          },
+          "stranger": {
+            "admit": 58.0,
+            "refuse": 0.0,
+            "wait": 1153.0
+          }
+        }
+      }
+    }
+  ],
+  "memory": null
+}
