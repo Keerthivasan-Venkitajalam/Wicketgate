@@ -29,7 +29,15 @@ function speak() {
     + `[2:a][key]sidechaincompress=threshold=0.02:ratio=3:attack=80:release=600[under];[voice][under]amix=inputs=2:normalize=0:duration=first,alimiter=limit=0.84:level=0[a]`,
     '-map', '0:v', '-map', '[a]', '-t', String(END), '-c:v', 'copy', '-c:a', 'aac', '-b:a', '256k', '-metadata', 'title=Wicketgate (voice: elevenlabs.io)', '-movflags', '+faststart', join(here, 'wicketgate.mp4'));
 }
-if (what === 'voice') { speak(); process.exit(); }
+/** The same sentences as captions: .vtt for the website, .srt for LinkedIn. */
+function captions() {
+  const clock = (s, dot) => new Date(Math.round(s * 1000)).toISOString().slice(11, 23).replace('.', dot);
+  const lines = (dot) => CUES.map((c, i) => `${i + 1}\n${clock(c.at, dot)} --> ${clock(Math.min(c.at + c.to - c.from + 0.6, CUES[i + 1]?.at ?? END), dot)}\n${c.says}\n`).join('\n');
+  writeFileSync(join(here, 'wicketgate.vtt'), `WEBVTT\n\n${lines('.')}`);
+  writeFileSync(join(here, 'wicketgate.srt'), lines(','));
+}
+if (what === 'voice') { speak(); captions(); process.exit(); }
+if (what === 'captions') { captions(); process.exit(); }
 
 const { chromium } = createRequire(join(root, 'site/record/package.json'))('playwright-core');
 const type = { '.html': 'text/html; charset=utf-8', '.mjs': 'text/javascript', '.woff2': 'font/woff2', '.png': 'image/png', '.jpg': 'image/jpeg', '.json': 'application/json' };
@@ -60,4 +68,5 @@ if (!look) {
   execFileSync(process.execPath, [join(here, 'sound.mjs')], { stdio: 'inherit' });
   ffmpeg('-i', silent, '-i', sound, '-map', '0:v', '-map', '1:a', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '256k', '-movflags', '+faststart', join(here, 'wicketgate-no-voice.mp4'));
   speak();
+  captions();
 }

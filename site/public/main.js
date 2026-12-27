@@ -7,7 +7,7 @@ document.documentElement.classList.add('js');
 
 // Things rise into place the first time they are seen.
 const seen = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { e.target.classList.add('in'); seen.unobserve(e.target); } }), { rootMargin: '0px 0px -8% 0px' });
-all('h2,.lead,.tile,.steps>li,.receipts article,.walls li,.facts>div,.setup li,.big-say,.stages,.crowds,.mid').forEach((el) => { if (!el.closest('.hero')) { el.classList.add('rise'); seen.observe(el); } });
+all('h2,.lead,.tile,.steps>li,.receipts article,.walls li,.facts>div,.setup li,.big-say,.stages,.crowds,.mid,.reel').forEach((el) => { if (!el.closest('.hero')) { el.classList.add('rise'); seen.observe(el); } });
 
 /* The tickets: one picture for every step of the scroll. */
 {
@@ -32,6 +32,15 @@ all('h2,.lead,.tile,.steps>li,.receipts article,.walls li,.facts>div,.setup li,.
   });
   addEventListener('scroll', () => requestAnimationFrame(draw), { passive: true });
   addEventListener('resize', draw);
+}
+
+/* The film: one button on the picture until it plays, then the browser's own controls. */
+{
+  const reel = document.getElementById('reel'), film = reel.querySelector('video'), play = reel.querySelector('button');
+  film.controls = false; play.hidden = false;
+  const start = () => { play.hidden = true; film.controls = true; film.play(); film.focus(); };
+  play.addEventListener('click', start);
+  film.addEventListener('click', () => { if (!play.hidden) start(); });
 }
 
 /* The bar goes dark while it is over the dark section. */

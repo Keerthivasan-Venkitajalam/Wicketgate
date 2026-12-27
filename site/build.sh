@@ -8,6 +8,8 @@ rustup target add wasm32-unknown-unknown >/dev/null 2>&1 || true
 rm -rf dist
 cp -r public dist
 cp engine/target/wasm32-unknown-unknown/release/wicketgate_site_engine.wasm dist/engine.wasm
+cp ../promo/linkedin/wicketgate.mp4 dist/media/film.mp4
+cp ../promo/linkedin/wicketgate.vtt dist/media/film.vtt
 mkdir dist/data
 cp ../docs/benchmarks/*.json dist/data/
 touch dist/.nojekyll

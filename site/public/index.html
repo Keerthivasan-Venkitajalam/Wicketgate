@@ -40,7 +40,7 @@
 <nav class="bar" id="bar" aria-label="Page">
   <div class="wrap">
     <a class="brand" href="#top"><svg aria-hidden="true"><use href="#mark"/></svg>Wicketgate</a>
-    <div class="links"><a href="#see">See it</a><a href="#live">Try it here</a><a href="#proof">Proof</a><a href="#limits">Limits</a></div>
+    <div class="links"><a href="#film">Film</a><a href="#see">See it</a><a href="#live">Try it here</a><a href="#proof">Proof</a><a href="#limits">Limits</a></div>
     <a class="pill" href="#get">Get it</a>
   </div>
 </nav>
@@ -51,7 +51,7 @@
       <div class="head">
         <h1>Crawlers can take&nbsp;a&nbsp;number.</h1>
         <p class="lead">Wicketgate stands in front of a small website and makes the expensive pages take turns. People who are already reading go first.</p>
-        <p class="acts"><a class="pill big" href="#get">Get Wicketgate</a><a class="more" href="#see">Watch it work</a></p>
+        <p class="acts"><a class="pill big" href="#get">Get Wicketgate</a><a class="more" href="#film">Watch the film</a></p>
       </div>
       <div class="film"><img src="media/tickets/00.webp" width="1920" height="860" alt="A long strip of paper queue tickets. The first is blue and says: still reading, go ahead. The ones behind it say: chrome, apparently. Safari, supposedly. Please wait your turn."><canvas id="tickets" width="1920" height="860" aria-hidden="true"></canvas></div>
     </div>
@@ -64,6 +64,23 @@
       <div><dt>2%</dt><dd>of traffic is legitimate, by the estimate of the person who runs git.kernel.org.<a class="ref" href="#s2" aria-label="Source 2">2</a></dd></div>
       <div><dt>39 of 43</dt><dd>libraries, archives and museums in a survey saw their traffic rise.<a class="ref" href="#s3" aria-label="Source 3">3</a></dd></div>
     </dl>
+  </section>
+
+  <section class="movie" id="film">
+    <div class="wrap">
+      <div>
+        <h2>The whole idea in a minute.</h2>
+        <p class="lead">What a page costs, who goes first, and the same 36 seconds with and without Wicketgate. Best with sound.</p>
+        <p class="note">The crowds are simulated. Every sheet of paper is 5 ms of server time, so the stacks have the right height. <a href="https://github.com/Keerthivasan-Venkitajalam/Wicketgate/tree/main/promo">How it was made</a></p>
+      </div>
+      <figure class="reel" id="reel">
+        <video controls playsinline preload="none" width="1080" height="1350" poster="media/film.webp" aria-label="A film about Wicketgate, 67 seconds, with sound">
+          <source src="media/film.mp4" type="video/mp4">
+          <track kind="captions" src="media/film.vtt" srclang="en" label="English">
+        </video>
+        <button type="button" hidden aria-label="Play the film"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.2v13.6a.8.8 0 0 0 1.2.7l11-6.8a.8.8 0 0 0 0-1.4l-11-6.8a.8.8 0 0 0-1.2.7z" fill="currentColor"/></svg></button>
+      </figure>
+    </div>
   </section>
 
   <section class="see" id="see">

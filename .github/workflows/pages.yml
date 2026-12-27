@@ -2,7 +2,7 @@ name: website
 on:
   push:
     branches: [main]
-    paths: [site/engine/**, site/public/**, site/build.sh, docs/benchmarks/**, src/gate.rs, src/cost.rs, .github/workflows/pages.yml]
+    paths: [site/engine/**, site/public/**, site/build.sh, docs/benchmarks/**, promo/linkedin/wicketgate.*, src/gate.rs, src/cost.rs, .github/workflows/pages.yml]
   workflow_dispatch:
 
 permissions:

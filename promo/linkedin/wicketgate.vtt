@@ -1,0 +1,61 @@
+WEBVTT
+
+1
+00:00:00.700 --> 00:00:03.490
+This is the line for a small website.
+
+2
+00:00:04.900 --> 00:00:06.160
+One person.
+
+3
+00:00:06.250 --> 00:00:10.300
+Everybody else is a crawler, pretending to be Chrome.
+
+4
+00:00:11.100 --> 00:00:15.300
+They come from home connections, with a new address every time.
+
+5
+00:00:15.500 --> 00:00:18.050
+So blocking addresses does nothing.
+
+6
+00:00:19.000 --> 00:00:21.320
+Wicketgate stands in front.
+
+7
+00:00:22.950 --> 00:00:27.430
+It learns which pages are expensive, and makes those take turns.
+
+8
+00:00:28.200 --> 00:00:31.350
+People who are already reading go first.
+
+9
+00:00:32.700 --> 00:00:36.540
+Here’s the same site twice, under the same crawlers.
+
+10
+00:00:37.500 --> 00:00:39.820
+Without it, you mostly wait.
+
+11
+00:00:40.600 --> 00:00:42.900
+With it, you mostly read.
+
+12
+00:00:46.600 --> 00:00:49.800
+These are simulated crowds, on one laptop.
+
+13
+00:00:49.800 --> 00:00:54.750
+The slowest pages barely improve, and crawlers that wait still get in.
+
+14
+00:00:56.900 --> 00:00:59.110
+But people can keep reading.
+
+15
+00:01:00.100 --> 00:01:03.390
+Wicketgate. Crawlers can take a number.

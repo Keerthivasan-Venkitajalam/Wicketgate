@@ -5,6 +5,8 @@
 | [`image/wicketgate-promo.png`](image/wicketgate-promo.png) | The picture, 2400 × 2400. `node image/make.mjs` makes it from `promo.html` |
 | [`linkedin/wicketgate.mp4`](linkedin/wicketgate.mp4) | The film, 1080 × 1350, 67 seconds, with a voice |
 | [`linkedin/wicketgate-silent.mp4`](linkedin/wicketgate-silent.mp4) | The same without sound, and [without the voice](linkedin/wicketgate-no-voice.mp4) |
+| [`linkedin/wicketgate.srt`](linkedin/wicketgate.srt) | Captions, to upload with the film. The website uses the [`.vtt`](linkedin/wicketgate.vtt) |
+| [`linkedin/preview.gif`](linkedin/preview.gif) | A few seconds of it, for the repository's front page |
 | [`linkedin/voice.md`](linkedin/voice.md) | The words. Both readings are in [`linkedin/voice/`](linkedin/voice), and `cues.mjs` there says which sentence goes where |
 | [`linkedin/post.md`](linkedin/post.md) | The post that goes with it, and a [shorter one](linkedin/post-short.md) |
 | [`linkedin/shots/`](linkedin/shots) | Every 3D shot on its own, without words |
