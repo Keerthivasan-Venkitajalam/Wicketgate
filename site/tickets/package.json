@@ -1,0 +1,8 @@
+{
+  "name": "wicketgate-tickets",
+  "private": true,
+  "type": "module",
+  "description": "Renders the paper tickets at the top of the website and on the promo image. Needs ffmpeg and Microsoft Edge or Chrome.",
+  "scripts": { "render": "node render.mjs" },
+  "dependencies": { "playwright-core": "1.52.0", "three": "0.170.0" }
+}

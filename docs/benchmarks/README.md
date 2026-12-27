@@ -97,6 +97,16 @@ A protecting gate answered 139,083 requests from 139,081 different addresses in 
 more failed. Its memory went from 9.8 MB to a peak of 19.0 MB. The gate keeps statistics for at most
 100,000 addresses, so this went past that limit. One run.
 
+## Sixteen crowds
+
+`wicketgate demo --seconds 40 --json --dashboard off --seed 1` to `--seed 16`, eight at a time: a smaller
+siege than the ones above, with a different crowd each time. The files are in [`crowds/`](crowds/).
+
+| | Without the gate | With it |
+|---|---:|---:|
+| A typical page | 9.9 to 10.0 s | under 0.5 s in 13 of 16, then 0.9, 1.2 and 2.5 s |
+| Pages people opened | 23 to 24 | 59 to 100 |
+
 ## What the results show
 
 - People open two and a half to five times as many pages with the gate on in the first three scenarios.

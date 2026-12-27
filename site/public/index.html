@@ -1,0 +1,239 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Wicketgate</title>
+<meta name="description" content="Wicketgate stands in front of a small website and makes the expensive pages take turns, so people can keep reading while crawlers wait.">
+<meta name="theme-color" content="#ffffff">
+<link rel="canonical" href="https://keerthivasan-venkitajalam.github.io/Wicketgate/">
+<meta property="og:title" content="Crawlers can take a number.">
+<meta property="og:description" content="Wicketgate stands in front of a small website and makes the expensive pages take turns, so people can keep reading while crawlers wait.">
+<meta property="og:image" content="https://keerthivasan-venkitajalam.github.io/Wicketgate/media/card.png">
+<meta property="og:url" content="https://keerthivasan-venkitajalam.github.io/Wicketgate/">
+<meta property="og:type" content="website">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preload" href="fonts/inter.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="media/tickets/00.webp" as="image">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+<symbol id="mark" viewBox="0 0 26 28"><path d="M1.5 26.5V12a11.5 10.5 0 0 1 23 0v14.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path class="door" d="M8.5 26.5V18a4.5 4.5 0 0 1 9 0v8.5z"/></symbol>
+<symbol id="play" viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z"/></symbol>
+<symbol id="pause" viewBox="0 0 24 24"><path d="M7.5 5.5h3v13h-3zM13.5 5.5h3v13h-3z"/></symbol>
+<symbol id="rust" viewBox="0 0 24 24"><path d="M23.8346 11.7033l-1.0073-.6236a13.7268 13.7268 0 00-.0283-.2936l.8656-.8069a.3483.3483 0 00-.1154-.578l-1.1066-.414a8.4958 8.4958 0 00-.087-.2856l.6904-.9587a.3462.3462 0 00-.2257-.5446l-1.1663-.1894a9.3574 9.3574 0 00-.1407-.2622l.49-1.0761a.3437.3437 0 00-.0274-.3361.3486.3486 0 00-.3006-.154l-1.1845.0416a6.7444 6.7444 0 00-.1873-.2268l.2723-1.153a.3472.3472 0 00-.417-.4172l-1.1532.2724a14.0183 14.0183 0 00-.2278-.1873l.0415-1.1845a.3442.3442 0 00-.49-.328l-1.076.491c-.0872-.0476-.1742-.0952-.2623-.1407l-.1903-1.1673A.3483.3483 0 0016.256.955l-.9597.6905a8.4867 8.4867 0 00-.2855-.086l-.414-1.1066a.3483.3483 0 00-.5781-.1154l-.8069.8666a9.2936 9.2936 0 00-.2936-.0284L12.2946.1683a.3462.3462 0 00-.5892 0l-.6236 1.0073a13.7383 13.7383 0 00-.2936.0284L9.9803.3374a.3462.3462 0 00-.578.1154l-.4141 1.1065c-.0962.0274-.1903.0567-.2855.086L7.744.955a.3483.3483 0 00-.5447.2258L7.009 2.348a9.3574 9.3574 0 00-.2622.1407l-1.0762-.491a.3462.3462 0 00-.49.328l.0416 1.1845a7.9826 7.9826 0 00-.2278.1873L3.8413 3.425a.3472.3472 0 00-.4171.4171l.2713 1.1531c-.0628.075-.1255.1509-.1863.2268l-1.1845-.0415a.3462.3462 0 00-.328.49l.491 1.0761a9.167 9.167 0 00-.1407.2622l-1.1662.1894a.3483.3483 0 00-.2258.5446l.6904.9587a13.303 13.303 0 00-.087.2855l-1.1065.414a.3483.3483 0 00-.1155.5781l.8656.807a9.2936 9.2936 0 00-.0283.2935l-1.0073.6236a.3442.3442 0 000 .5892l1.0073.6236c.008.0982.0182.1964.0283.2936l-.8656.8079a.3462.3462 0 00.1155.578l1.1065.4141c.0273.0962.0567.1914.087.2855l-.6904.9587a.3452.3452 0 00.2268.5447l1.1662.1893c.0456.088.0922.1751.1408.2622l-.491 1.0762a.3462.3462 0 00.328.49l1.1834-.0415c.0618.0769.1235.1528.1873.2277l-.2713 1.1541a.3462.3462 0 00.4171.4161l1.153-.2713c.075.0638.151.1255.2279.1863l-.0415 1.1845a.3442.3442 0 00.49.327l1.0761-.49c.087.0486.1741.0951.2622.1407l.1903 1.1662a.3483.3483 0 00.5447.2268l.9587-.6904a9.299 9.299 0 00.2855.087l.414 1.1066a.3452.3452 0 00.5781.1154l.8079-.8656c.0972.0111.1954.0203.2936.0294l.6236 1.0073a.3472.3472 0 00.5892 0l.6236-1.0073c.0982-.0091.1964-.0183.2936-.0294l.8069.8656a.3483.3483 0 00.578-.1154l.4141-1.1066a8.4626 8.4626 0 00.2855-.087l.9587.6904a.3452.3452 0 00.5447-.2268l.1903-1.1662c.088-.0456.1751-.0931.2622-.1407l1.0762.49a.3472.3472 0 00.49-.327l-.0415-1.1845a6.7267 6.7267 0 00.2267-.1863l1.1531.2713a.3472.3472 0 00.4171-.416l-.2713-1.1542c.0628-.0749.1255-.1508.1863-.2278l1.1845.0415a.3442.3442 0 00.328-.49l-.49-1.076c.0475-.0872.0951-.1742.1407-.2623l1.1662-.1893a.3483.3483 0 00.2258-.5447l-.6904-.9587.087-.2855 1.1066-.414a.3462.3462 0 00.1154-.5781l-.8656-.8079c.0101-.0972.0202-.1954.0283-.2936l1.0073-.6236a.3442.3442 0 000-.5892zm-6.7413 8.3551a.7138.7138 0 01.2986-1.396.714.714 0 11-.2997 1.396zm-.3422-2.3142a.649.649 0 00-.7715.5l-.3573 1.6685c-1.1035.501-2.3285.7795-3.6193.7795a8.7368 8.7368 0 01-3.6951-.814l-.3574-1.6684a.648.648 0 00-.7714-.499l-1.473.3158a8.7216 8.7216 0 01-.7613-.898h7.1676c.081 0 .1356-.0141.1356-.088v-2.536c0-.074-.0536-.0881-.1356-.0881h-2.0966v-1.6077h2.2677c.2065 0 1.1065.0587 1.394 1.2088.0901.3533.2875 1.5044.4232 1.8729.1346.413.6833 1.2381 1.2685 1.2381h3.5716a.7492.7492 0 00.1296-.0131 8.7874 8.7874 0 01-.8119.9526zM6.8369 20.024a.714.714 0 11-.2997-1.396.714.714 0 01.2997 1.396zM4.1177 8.9972a.7137.7137 0 11-1.304.5791.7137.7137 0 011.304-.579zm-.8352 1.9813l1.5347-.6824a.65.65 0 00.33-.8585l-.3158-.7147h1.2432v5.6025H3.5669a8.7753 8.7753 0 01-.2834-3.348zm6.7343-.5437V8.7836h2.9601c.153 0 1.0792.1772 1.0792.8697 0 .575-.7107.7815-1.2948.7815zm10.7574 1.4862c0 .2187-.008.4363-.0243.651h-.9c-.09 0-.1265.0586-.1265.1477v.413c0 .973-.5487 1.1846-1.0296 1.2382-.4576.0517-.9648-.1913-1.0275-.4717-.2704-1.5186-.7198-1.8436-1.4305-2.4034.8817-.5599 1.799-1.386 1.799-2.4915 0-1.1936-.819-1.9458-1.3769-2.3153-.7825-.5163-1.6491-.6195-1.883-.6195H5.4682a8.7651 8.7651 0 014.907-2.7699l1.0974 1.151a.648.648 0 00.9182.0213l1.227-1.1743a8.7753 8.7753 0 016.0044 4.2762l-.8403 1.8982a.652.652 0 00.33.8585l1.6178.7188c.0283.2875.0425.577.0425.8717zm-9.3006-9.5993a.7128.7128 0 11.984 1.0316.7137.7137 0 01-.984-1.0316zm8.3389 6.71a.7107.7107 0 01.9395-.3625.7137.7137 0 11-.9405.3635z"/></symbol>
+<symbol id="docker" viewBox="0 0 24 24"><path d="M13.983 11.078h2.119a.186.186 0 00.186-.185V9.006a.186.186 0 00-.186-.186h-2.119a.185.185 0 00-.185.185v1.888c0 .102.083.185.185.185m-2.954-5.43h2.118a.186.186 0 00.186-.186V3.574a.186.186 0 00-.186-.185h-2.118a.185.185 0 00-.185.185v1.888c0 .102.082.185.185.185m0 2.716h2.118a.187.187 0 00.186-.186V6.29a.186.186 0 00-.186-.185h-2.118a.185.185 0 00-.185.185v1.887c0 .102.082.185.185.186m-2.93 0h2.12a.186.186 0 00.184-.186V6.29a.185.185 0 00-.185-.185H8.1a.185.185 0 00-.185.185v1.887c0 .102.083.185.185.186m-2.964 0h2.119a.186.186 0 00.185-.186V6.29a.185.185 0 00-.185-.185H5.136a.186.186 0 00-.186.185v1.887c0 .102.084.185.186.186m5.893 2.715h2.118a.186.186 0 00.186-.185V9.006a.186.186 0 00-.186-.186h-2.118a.185.185 0 00-.185.185v1.888c0 .102.082.185.185.185m-2.93 0h2.12a.185.185 0 00.184-.185V9.006a.185.185 0 00-.184-.186h-2.12a.185.185 0 00-.184.185v1.888c0 .102.083.185.185.185m-2.964 0h2.119a.185.185 0 00.185-.185V9.006a.185.185 0 00-.184-.186h-2.12a.186.186 0 00-.186.186v1.887c0 .102.084.185.186.185m-2.92 0h2.12a.185.185 0 00.184-.185V9.006a.185.185 0 00-.184-.186h-2.12a.185.185 0 00-.184.185v1.888c0 .102.082.185.185.185M23.763 9.89c-.065-.051-.672-.51-1.954-.51-.338.001-.676.03-1.01.087-.248-1.7-1.653-2.53-1.716-2.566l-.344-.199-.226.327c-.284.438-.49.922-.612 1.43-.23.97-.09 1.882.403 2.661-.595.332-1.55.413-1.744.42H.751a.751.751 0 00-.75.748 11.376 11.376 0 00.692 4.062c.545 1.428 1.355 2.48 2.41 3.124 1.18.723 3.1 1.137 5.275 1.137.983.003 1.963-.086 2.93-.266a12.248 12.248 0 003.823-1.389c.98-.567 1.86-1.288 2.61-2.136 1.252-1.418 1.998-2.997 2.553-4.4h.221c1.372 0 2.215-.549 2.68-1.009.309-.293.55-.65.707-1.046l.098-.288Z"/></symbol>
+<symbol id="github" viewBox="0 0 24 24"><path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/></symbol>
+<symbol id="nginx" viewBox="0 0 24 24"><path d="M12 0L1.605 6v12L12 24l10.395-6V6L12 0zm6 16.59c0 .705-.646 1.29-1.529 1.29-.631 0-1.351-.255-1.801-.81l-6-7.141v6.66c0 .721-.57 1.29-1.274 1.29H7.32c-.721 0-1.29-.6-1.29-1.29V7.41c0-.705.63-1.29 1.5-1.29.646 0 1.38.255 1.83.81l5.97 7.141V7.41c0-.721.6-1.29 1.29-1.29h.075c.72 0 1.29.6 1.29 1.29v9.18H18z"/></symbol>
+<symbol id="caddy" viewBox="0 0 24 24"><path d="M11.094.47c-.842 0-1.696.092-2.552.288a11.37 11.37 0 0 0-4.87 2.423 10.632 10.632 0 0 0-2.36 2.826A10.132 10.132 0 0 0 .305 8.582c-.398 1.62-.4 3.336-.043 5.048.085.405.183.809.31 1.212a11.85 11.85 0 0 0 1.662 3.729 3.273 3.273 0 0 0-.086.427 3.323 3.323 0 0 0 2.848 3.71 3.279 3.279 0 0 0 1.947-.346c1.045.51 2.17.864 3.339 1.04a11.66 11.66 0 0 0 4.285-.155 11.566 11.566 0 0 0 4.936-2.485 10.643 10.643 0 0 0 2.352-2.894 11.164 11.164 0 0 0 1.356-4.424 11.214 11.214 0 0 0-.498-4.335c.175-.077.338-.175.486-.293a.444.444 89.992 0 0 .001 0c.402-.322.693-.794.777-1.342a2.146 2.146 0 0 0-1.79-2.434 2.115 2.115 0 0 0-1.205.171c-.038-.043-.078-.086-.113-.13a11.693 11.693 0 0 0-3.476-2.93 13.348 13.348 0 0 0-1.76-.81 13.55 13.55 0 0 0-2.06-.613A12.121 12.121 0 0 0 11.093.47Zm.714.328c.345-.004.688.01 1.028.042a9.892 9.892 0 0 1 2.743.639c.984.39 1.89.958 2.707 1.632.803.662 1.502 1.45 2.091 2.328.026.039.048.08.07.12a2.12 2.12 0 0 0-.435 2.646c-.158.114-.97.692-1.634 1.183-.414.308-.733.557-.733.557l.581.68s.296-.276.665-.638c.572-.562 1.229-1.233 1.395-1.403a2.122 2.122 0 0 0 1.907.677 11.229 11.229 0 0 1-.013 4.046 11.41 11.41 0 0 1-1.475 3.897 12.343 12.343 0 0 1-2.079 2.587c-1.19 1.125-2.633 2.022-4.306 2.531a10.826 10.826 0 0 1-3.973.484 11.04 11.04 0 0 1-3.057-.652 3.304 3.304 0 0 0 1.417-2.294 3.275 3.275 0 0 0-.294-1.842c.18-.162.403-.363.656-.6 1.015-.955 2.353-2.303 2.353-2.303l-.47-.599s-1.63.972-2.801 1.728c-.307.198-.573.378-.777.517a3.273 3.273 0 0 0-1.516-.611c-1.507-.198-2.927.672-3.487 2.017a10.323 10.323 0 0 1-.695-1.078A10.92 10.92 0 0 1 .728 14.8a10.35 10.35 0 0 1-.2-1.212c-.164-1.653.103-3.258.629-4.754a12.95 12.95 0 0 1 1.087-2.288c.57-.968 1.248-1.872 2.069-2.656A11.013 11.013 0 0 1 11.808.797Zm-.147 3.257a3.838 3.838 0 0 0-3.82 3.82v2.36h-.94c-.751 0-1.377.625-1.377 1.377v3.8h1.46v-3.718h9.354v6.264H10.02v1.46h6.4c.751 0 1.377-.625 1.377-1.377v-6.43c0-.751-.626-1.377-1.377-1.377h-.94v-2.36a3.838 3.838 0 0 0-3.82-3.819zm0 1.46a2.371 2.371 0 0 1 2.36 2.36v2.36H9.3v-2.36a2.372 2.372 0 0 1 2.36-2.36zm10.141.392a1.253 1.253 0 0 1 1.296 1.434c-.049.319-.217.59-.453.78-.266.213-.61.318-.968.264a1.253 1.253 0 0 1-1.045-1.42 1.255 1.255 0 0 1 1.17-1.058zM5.384 17.425a2.02 2.02 0 0 1 1.917 1.298c.116.3.159.628.114.967a2.015 2.015 0 0 1-2.249 1.728 2.016 2.016 0 0 1-1.727-2.25 2.017 2.017 0 0 1 1.945-1.743z"/></symbol>
+<symbol id="forgejo" viewBox="0 0 24 24"><path d="M16.7773 0c1.6018 0 2.9004 1.2986 2.9004 2.9005s-1.2986 2.9004-2.9004 2.9004c-1.0854 0-2.0315-.596-2.5288-1.4787H12.91c-2.3322 0-4.2272 1.8718-4.2649 4.195l-.0007 2.1175a7.0759 7.0759 0 0 1 4.148-1.4205l.1176-.001 1.3385.0002c.4973-.8827 1.4434-1.4788 2.5288-1.4788 1.6018 0 2.9004 1.2986 2.9004 2.9005s-1.2986 2.9004-2.9004 2.9004c-1.0854 0-2.0315-.596-2.5288-1.4787H12.91c-2.3322 0-4.2272 1.8718-4.2649 4.195l-.0007 2.319c.8827.4973 1.4788 1.4434 1.4788 2.5287 0 1.602-1.2986 2.9005-2.9005 2.9005-1.6018 0-2.9004-1.2986-2.9004-2.9005 0-1.0853.596-2.0314 1.4788-2.5287l-.0002-9.9831c0-3.887 3.1195-7.0453 6.9915-7.108l.1176-.001h1.3385C14.7458.5962 15.692 0 16.7773 0ZM7.2227 19.9052c-.6596 0-1.1943.5347-1.1943 1.1943s.5347 1.1943 1.1943 1.1943 1.1944-.5347 1.1944-1.1943-.5348-1.1943-1.1944-1.1943Zm9.5546-10.4644c-.6596 0-1.1944.5347-1.1944 1.1943s.5348 1.1943 1.1944 1.1943c.6596 0 1.1943-.5347 1.1943-1.1943s-.5347-1.1943-1.1943-1.1943Zm0-7.7346c-.6596 0-1.1944.5347-1.1944 1.1943s.5348 1.1943 1.1944 1.1943c.6596 0 1.1943-.5347 1.1943-1.1943s-.5347-1.1943-1.1943-1.1943Z"/></symbol>
+<symbol id="gitea" viewBox="0 0 24 24"><path d="M4.209 4.603c-.247 0-.525.02-.84.088-.333.07-1.28.283-2.054 1.027C-.403 7.25.035 9.685.089 10.052c.065.446.263 1.687 1.21 2.768 1.749 2.141 5.513 2.092 5.513 2.092s.462 1.103 1.168 2.119c.955 1.263 1.936 2.248 2.89 2.367 2.406 0 7.212-.004 7.212-.004s.458.004 1.08-.394c.535-.324 1.013-.893 1.013-.893s.492-.527 1.18-1.73c.21-.37.385-.729.538-1.068 0 0 2.107-4.471 2.107-8.823-.042-1.318-.367-1.55-.443-1.627-.156-.156-.366-.153-.366-.153s-4.475.252-6.792.306c-.508.011-1.012.023-1.512.027v4.474l-.634-.301c0-1.39-.004-4.17-.004-4.17-1.107.016-3.405-.084-3.405-.084s-5.399-.27-5.987-.324c-.187-.011-.401-.032-.648-.032zm.354 1.832h.111s.271 2.269.6 3.597C5.549 11.147 6.22 13 6.22 13s-.996-.119-1.641-.348c-.99-.324-1.409-.714-1.409-.714s-.73-.511-1.096-1.52C1.444 8.73 2.021 7.7 2.021 7.7s.32-.859 1.47-1.145c.395-.106.863-.12 1.072-.12zm8.33 2.554c.26.003.509.127.509.127l.868.422-.529 1.075a.686.686 0 0 0-.614.359.685.685 0 0 0 .072.756l-.939 1.924a.69.69 0 0 0-.66.527.687.687 0 0 0 .347.763.686.686 0 0 0 .867-.206.688.688 0 0 0-.069-.882l.916-1.874a.667.667 0 0 0 .237-.02.657.657 0 0 0 .271-.137 8.826 8.826 0 0 1 1.016.512.761.761 0 0 1 .286.282c.073.21-.073.569-.073.569-.087.29-.702 1.55-.702 1.55a.692.692 0 0 0-.676.477.681.681 0 1 0 1.157-.252c.073-.141.141-.282.214-.431.19-.397.515-1.16.515-1.16.035-.066.218-.394.103-.814-.095-.435-.48-.638-.48-.638-.467-.301-1.116-.58-1.116-.58s0-.156-.042-.27a.688.688 0 0 0-.148-.241l.516-1.062 2.89 1.401s.48.218.583.619c.073.282-.019.534-.069.657-.24.587-2.1 4.317-2.1 4.317s-.232.554-.748.588a1.065 1.065 0 0 1-.393-.045l-.202-.08-4.31-2.1s-.417-.218-.49-.596c-.083-.31.104-.691.104-.691l2.073-4.272s.183-.37.466-.497a.855.855 0 0 1 .35-.077z"/></symbol>
+<symbol id="linux" viewBox="0 0 24 24"><path d="M12.504 0c-.155 0-.315.008-.48.021-4.226.333-3.105 4.807-3.17 6.298-.076 1.092-.3 1.953-1.05 3.02-.885 1.051-2.127 2.75-2.716 4.521-.278.832-.41 1.684-.287 2.489a.424.424 0 00-.11.135c-.26.268-.45.6-.663.839-.199.199-.485.267-.797.4-.313.136-.658.269-.864.68-.09.189-.136.394-.132.602 0 .199.027.4.055.536.058.399.116.728.04.97-.249.68-.28 1.145-.106 1.484.174.334.535.47.94.601.81.2 1.91.135 2.774.6.926.466 1.866.67 2.616.47.526-.116.97-.464 1.208-.946.587-.003 1.23-.269 2.26-.334.699-.058 1.574.267 2.577.2.025.134.063.198.114.333l.003.003c.391.778 1.113 1.132 1.884 1.071.771-.06 1.592-.536 2.257-1.306.631-.765 1.683-1.084 2.378-1.503.348-.199.629-.469.649-.853.023-.4-.2-.811-.714-1.376v-.097l-.003-.003c-.17-.2-.25-.535-.338-.926-.085-.401-.182-.786-.492-1.046h-.003c-.059-.054-.123-.067-.188-.135a.357.357 0 00-.19-.064c.431-1.278.264-2.55-.173-3.694-.533-1.41-1.465-2.638-2.175-3.483-.796-1.005-1.576-1.957-1.56-3.368.026-2.152.236-6.133-3.544-6.139zm.529 3.405h.013c.213 0 .396.062.584.198.19.135.33.332.438.533.105.259.158.459.166.724 0-.02.006-.04.006-.06v.105a.086.086 0 01-.004-.021l-.004-.024a1.807 1.807 0 01-.15.706.953.953 0 01-.213.335.71.71 0 00-.088-.042c-.104-.045-.198-.064-.284-.133a1.312 1.312 0 00-.22-.066c.05-.06.146-.133.183-.198.053-.128.082-.264.088-.402v-.02a1.21 1.21 0 00-.061-.4c-.045-.134-.101-.2-.183-.333-.084-.066-.167-.132-.267-.132h-.016c-.093 0-.176.03-.262.132a.8.8 0 00-.205.334 1.18 1.18 0 00-.09.4v.019c.002.089.008.179.02.267-.193-.067-.438-.135-.607-.202a1.635 1.635 0 01-.018-.2v-.02a1.772 1.772 0 01.15-.768c.082-.22.232-.406.43-.533a.985.985 0 01.594-.2zm-2.962.059h.036c.142 0 .27.048.399.135.146.129.264.288.344.465.09.199.14.4.153.667v.004c.007.134.006.2-.002.266v.08c-.03.007-.056.018-.083.024-.152.055-.274.135-.393.2.012-.09.013-.18.003-.267v-.015c-.012-.133-.04-.2-.082-.333a.613.613 0 00-.166-.267.248.248 0 00-.183-.064h-.021c-.071.006-.13.04-.186.132a.552.552 0 00-.12.27.944.944 0 00-.023.33v.015c.012.135.037.2.08.334.046.134.098.2.166.268.01.009.02.018.034.024-.07.057-.117.07-.176.136a.304.304 0 01-.131.068 2.62 2.62 0 01-.275-.402 1.772 1.772 0 01-.155-.667 1.759 1.759 0 01.08-.668 1.43 1.43 0 01.283-.535c.128-.133.26-.2.418-.2zm1.37 1.706c.332 0 .733.065 1.216.399.293.2.523.269 1.052.468h.003c.255.136.405.266.478.399v-.131a.571.571 0 01.016.47c-.123.31-.516.643-1.063.842v.002c-.268.135-.501.333-.775.465-.276.135-.588.292-1.012.267a1.139 1.139 0 01-.448-.067 3.566 3.566 0 01-.322-.198c-.195-.135-.363-.332-.612-.465v-.005h-.005c-.4-.246-.616-.512-.686-.71-.07-.268-.005-.47.193-.6.224-.135.38-.271.483-.336.104-.074.143-.102.176-.131h.002v-.003c.169-.202.436-.47.839-.601.139-.036.294-.065.466-.065zm2.8 2.142c.358 1.417 1.196 3.475 1.735 4.473.286.534.855 1.659 1.102 3.024.156-.005.33.018.513.064.646-1.671-.546-3.467-1.089-3.966-.22-.2-.232-.335-.123-.335.59.534 1.365 1.572 1.646 2.757.13.535.16 1.104.021 1.67.067.028.135.06.205.067 1.032.534 1.413.938 1.23 1.537v-.043c-.06-.003-.12 0-.18 0h-.016c.151-.467-.182-.825-1.065-1.224-.915-.4-1.646-.336-1.77.465-.008.043-.013.066-.018.135-.068.023-.139.053-.209.064-.43.268-.662.669-.793 1.187-.13.533-.17 1.156-.205 1.869v.003c-.02.334-.17.838-.319 1.35-1.5 1.072-3.58 1.538-5.348.334a2.645 2.645 0 00-.402-.533 1.45 1.45 0 00-.275-.333c.182 0 .338-.03.465-.067a.615.615 0 00.314-.334c.108-.267 0-.697-.345-1.163-.345-.467-.931-.995-1.788-1.521-.63-.4-.986-.87-1.15-1.396-.165-.534-.143-1.085-.015-1.645.245-1.07.873-2.11 1.274-2.763.107-.065.037.135-.408.974-.396.751-1.14 2.497-.122 3.854a8.123 8.123 0 01.647-2.876c.564-1.278 1.743-3.504 1.836-5.268.048.036.217.135.289.202.218.133.38.333.59.465.21.201.477.335.876.335.039.003.075.006.11.006.412 0 .73-.134.997-.268.29-.134.52-.334.74-.4h.005c.467-.135.835-.402 1.044-.7zm2.185 8.958c.037.6.343 1.245.882 1.377.588.134 1.434-.333 1.791-.765l.211-.01c.315-.007.577.01.847.268l.003.003c.208.199.305.53.391.876.085.4.154.78.409 1.066.486.527.645.906.636 1.14l.003-.007v.018l-.003-.012c-.015.262-.185.396-.498.595-.63.401-1.746.712-2.457 1.57-.618.737-1.37 1.14-2.036 1.191-.664.053-1.237-.2-1.574-.898l-.005-.003c-.21-.4-.12-1.025.056-1.69.176-.668.428-1.344.463-1.897.037-.714.076-1.335.195-1.814.12-.465.308-.797.641-.984l.045-.022zm-10.814.049h.01c.053 0 .105.005.157.014.376.055.706.333 1.023.752l.91 1.664.003.003c.243.533.754 1.064 1.189 1.637.434.598.77 1.131.729 1.57v.006c-.057.744-.48 1.148-1.125 1.294-.645.135-1.52.002-2.395-.464-.968-.536-2.118-.469-2.857-.602-.369-.066-.61-.2-.723-.4-.11-.2-.113-.602.123-1.23v-.004l.002-.003c.117-.334.03-.752-.027-1.118-.055-.401-.083-.71.043-.94.16-.334.396-.4.69-.533.294-.135.64-.202.915-.47h.002v-.002c.256-.268.445-.601.668-.838.19-.201.38-.336.663-.336zm7.159-9.074c-.435.201-.945.535-1.488.535-.542 0-.97-.267-1.28-.466-.154-.134-.28-.268-.373-.335-.164-.134-.144-.333-.074-.333.109.016.129.134.199.2.096.066.215.2.36.333.292.2.68.467 1.167.467.485 0 1.053-.267 1.398-.466.195-.135.445-.334.648-.467.156-.136.149-.267.279-.267.128.016.034.134-.147.332a8.097 8.097 0 01-.69.468zm-1.082-1.583V5.64c-.006-.02.013-.042.029-.05.074-.043.18-.027.26.004.063 0 .16.067.15.135-.006.049-.085.066-.135.066-.055 0-.092-.043-.141-.068-.052-.018-.146-.008-.163-.065zm-.551 0c-.02.058-.113.049-.166.066-.047.025-.086.068-.14.068-.05 0-.13-.02-.136-.068-.01-.066.088-.133.15-.133.08-.031.184-.047.259-.005.019.009.036.03.03.05v.02h.003z"/></symbol>
+<symbol id="apple" viewBox="0 0 24 24"><path d="M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.701"/></symbol>
+<symbol id="windows" viewBox="0 0 24 24"><path d="M0,0H11.377V11.372H0ZM12.623,0H24V11.372H12.623ZM0,12.623H11.377V24H0Zm12.623,0H24V24H12.623"/></symbol>
+</svg>
+
+<a class="skip" href="#see">Skip to the recordings</a>
+
+<nav class="bar" id="bar" aria-label="Page">
+  <div class="wrap">
+    <a class="brand" href="#top"><svg aria-hidden="true"><use href="#mark"/></svg>Wicketgate</a>
+    <div class="links"><a href="#see">See it</a><a href="#live">Try it here</a><a href="#proof">Proof</a><a href="#limits">Limits</a></div>
+    <a class="pill" href="#get">Get it</a>
+  </div>
+</nav>
+
+<main id="top">
+  <section class="hero" id="hero">
+    <div class="stick">
+      <div class="head">
+        <h1>Crawlers can take&nbsp;a&nbsp;number.</h1>
+        <p class="lead">Wicketgate stands in front of a small website and makes the expensive pages take turns. People who are already reading go first.</p>
+        <p class="acts"><a class="pill big" href="#get">Get Wicketgate</a><a class="more" href="#see">Watch it work</a></p>
+      </div>
+      <div class="film"><img src="media/tickets/00.webp" width="1920" height="860" alt="A long strip of paper queue tickets. The first is blue and says: still reading, go ahead. The ones behind it say: chrome, apparently. Safari, supposedly. Please wait your turn."><canvas id="tickets" width="1920" height="860" aria-hidden="true"></canvas></div>
+    </div>
+  </section>
+
+  <section class="say wrap">
+    <p class="lit" id="lit">The crawlers that hurt come from home connections. A new address every time. An ordinary browser name. A limit per address never trips, because each address shows up once or twice and is gone.</p>
+    <dl class="facts">
+      <div><dt>745,104</dt><dd>requests in 24 hours, to one small Forgejo mirror.<a class="ref" href="#s1" aria-label="Source 1">1</a></dd></div>
+      <div><dt>2%</dt><dd>of traffic is legitimate, by the estimate of the person who runs git.kernel.org.<a class="ref" href="#s2" aria-label="Source 2">2</a></dd></div>
+      <div><dt>39 of 43</dt><dd>libraries, archives and museums in a survey saw their traffic rise.<a class="ref" href="#s3" aria-label="Source 3">3</a></dd></div>
+    </dl>
+  </section>
+
+  <section class="see" id="see">
+    <div class="wrap">
+      <h2>Same&nbsp;pages. Same&nbsp;crawlers. Same&nbsp;36&nbsp;seconds.</h2>
+      <p class="lead">Two browsers click through the same small forge. One site is on its own. The other has Wicketgate in front. One person reads three pages, the other reads 18.</p>
+      <figure class="tile">
+        <div class="gif"><img data-gif="media/race.gif" src="media/race.png" width="1240" height="740" loading="lazy" alt="Two browser windows side by side. Without Wicketgate, three pages are read in 36 seconds. With it, 18."></div>
+      </figure>
+      <p class="note">Recorded from the real program in front of a simulated site, and shown three times as fast. Every page takes as long as it took. <a href="https://github.com/Keerthivasan-Venkitajalam/Wicketgate/tree/main/site/record">How it was recorded</a></p>
+
+      <div class="bento">
+        <figure class="tile wide">
+          <figcaption><h3>See who is waiting, and why.</h3><p>One dot is one request. Blue ones are people who were here before, and they go first.</p></figcaption>
+          <div class="gif flush"><img data-gif="media/dashboard.gif" src="media/dashboard.png" width="1440" height="840" loading="lazy" alt="Wicketgate's dashboard. Blue dots pass through a gate while grey dots collect outside it."></div>
+        </figure>
+        <figure class="tile">
+          <figcaption><h3>The wait is a few seconds.</h3><p>A stranger gets a plain page that opens the real one by itself. No puzzle, and no JavaScript.</p></figcaption>
+          <div class="gif phone"><img data-gif="media/waiting.gif" src="media/waiting.png" width="600" height="960" loading="lazy" alt="A page that says: one moment, please. A small blue door opens, and the real page appears."></div>
+        </figure>
+        <figure class="tile dark">
+          <figcaption><h3>One command to try it.</h3><p>A slow site, a crawler swarm and eight people, all on your own computer. Shown twelve times as fast.</p></figcaption>
+          <div class="gif flush"><img data-gif="media/terminal.gif" src="media/terminal.png" width="1400" height="728" loading="lazy" alt="A terminal running wicketgate demo. A typical page takes 9.9 seconds without the gate and 401 milliseconds with it."></div>
+        </figure>
+      </div>
+    </div>
+  </section>
+
+  <section class="live" id="live">
+    <div class="wrap">
+      <h2>Now try to break it.</h2>
+      <p class="lead">This is the program’s own decision code, compiled to WebAssembly and running in this page right now. The site and its visitors are simulated.<a class="ref" href="#s6" aria-label="Note 6">6</a></p>
+      <div class="controls">
+        <label class="slide"><span>Crawlers <b id="rate-is">12 a second</b></span><input id="rate" type="range" min="0" max="60" step="1" value="12"></label>
+        <div class="seg" role="radiogroup" aria-label="How the crawlers behave">
+          <button type="button" role="radio" aria-checked="true" data-patient="6">One in six waits</button>
+          <button type="button" role="radio" aria-checked="false" data-patient="1">Every one waits</button>
+        </div>
+      </div>
+      <div class="stages">
+        <div class="stage"><header><h3>Without</h3><p><b id="t0">–</b> a typical page</p><p><b id="p0">0</b> pages read</p></header><canvas id="c0" role="img" aria-label="Without the gate: people stand in one long line with the crawlers"></canvas></div>
+        <div class="stage with"><header><h3>With Wicketgate</h3><p><b id="t1">–</b> a typical page</p><p><b id="p1">0</b> pages read</p></header><canvas id="c1" role="img" aria-label="With the gate: people pass while crawlers are asked to wait"></canvas></div>
+      </div>
+      <ul class="legend"><li><i class="blue"></i>People, eight of them</li><li><i></i>Crawlers</li><li><i class="ring"></i>Being worked on, two at a time</li><li><button type="button" id="hold" class="round" aria-label="Pause the simulation"><svg aria-hidden="true"><use href="#pause"/></svg></button></li></ul>
+
+      <div class="crowds">
+        <div><h3>One crowd could be luck. Send&nbsp;fifty.</h3><p>Each column is a different crowd for 40 seconds, and each dot the middle of its page times. Your browser works them all out.</p><button type="button" class="pill big" id="fifty">Send 50 crowds</button></div>
+        <div class="plot" id="plot"></div>
+      </div>
+      <p class="note">The real program over real connections, 16 crowds: 9.9 to 10.0 s without. With it, 13 took under half a second and the other three 0.9, 1.2 and 2.5 s. <a href="https://github.com/Keerthivasan-Venkitajalam/Wicketgate/tree/main/docs/benchmarks/crowds">All 16 results</a></p>
+    </div>
+  </section>
+
+  <section class="how">
+    <div class="wrap">
+      <h2>It goes by cost, not&nbsp;by&nbsp;looks.</h2>
+      <p class="lead">A crawler with a hundred thousand addresses can look like a hundred thousand visitors. It can’t make a page cheaper to produce.</p>
+      <ol class="steps">
+        <li><h3>It learns what each kind of page costs your server.</h3>
+          <table class="costs"><caption class="sr">What a page costs in the simulated site</caption><tbody>
+            <tr><td><code>/</code></td><td><i style="--w:1.7%"></i></td><td>25 ms</td></tr>
+            <tr><td><code>/*/*</code></td><td><i style="--w:4%"></i></td><td>60 ms</td></tr>
+            <tr><td><code>/*/*/commit/#</code></td><td><i style="--w:23.3%"></i></td><td>350 ms</td></tr>
+            <tr><td><code>/*/*/blame/#/*</code></td><td><i style="--w:33.3%"></i></td><td>500 ms</td></tr>
+            <tr><td><code>/*/*/archive/#.tar.gz</code></td><td><i style="--w:100%"></i></td><td>1.5 s</td></tr>
+          </tbody></table></li>
+        <li><h3>It keeps a budget of your server’s time, and leaves some spare.</h3>
+          <div class="budget" aria-hidden="true"><span></span><em>70% in use</em><em>kept free</em></div>
+          <p>The dearer a page is, the fuller the budget has to be before a stranger may open it. Heavy pages stop first. Light ones keep flowing.</p></li>
+        <li><h3>When time runs short, some people go first.</h3>
+          <ul class="lanes"><li class="b">Already reading</li><li class="b">Waited their turn</li><li>Search engines that prove who they are</li><li>Everybody new</li><li>Crawlers that collect training data</li><li class="no">Bots with a false name</li></ul></li>
+      </ol>
+      <p class="big-say">It never guesses who is human.</p>
+    </div>
+  </section>
+
+  <section class="proof" id="proof">
+    <div class="wrap">
+      <h2>Every number has a&nbsp;receipt.</h2>
+      <p class="lead">These charts are drawn from the raw result files while you read. Bars are the middle of three runs, and the dots are all three.</p>
+      <div class="seg wide" role="radiogroup" aria-label="Which test" id="tests">
+        <button type="button" role="radio" aria-checked="true" data-test="overload">6 times too much</button>
+        <button type="button" role="radio" aria-checked="false" data-test="flood">40 times</button>
+        <button type="button" role="radio" aria-checked="false" data-test="bigsite">A bigger site</button>
+        <button type="button" role="radio" aria-checked="false" data-test="patient-overload">6 times, all patient</button>
+        <button type="button" role="radio" aria-checked="false" data-test="patient-flood">40 times, all patient</button>
+      </div>
+      <p class="about" id="about">Two workers, ten people, 20 crawler requests a second.</p>
+      <div class="charts" id="charts">
+        <table><caption class="sr">Results at six times too much crawler work, middle of three runs</caption><thead><tr><th></th><th>Without</th><th>With Wicketgate</th></tr></thead><tbody>
+          <tr><th>A typical page takes</th><td>11.1 s</td><td>0.4 s</td></tr><tr><th>Pages people opened</th><td>40</td><td>122</td></tr><tr><th>Pages people gave up on</th><td>0%</td><td>1%</td></tr></tbody></table>
+      </div>
+      <p class="files" id="files"></p>
+
+      <div class="receipts">
+        <article><h3>19 MB</h3><p>of memory at most, after answering requests from 139,081 different addresses in two minutes. Another 889 requests failed. One run.</p><a class="more" href="https://github.com/Keerthivasan-Venkitajalam/Wicketgate/blob/main/docs/benchmarks/memory.json">The raw file</a></article>
+        <article><h3>Three systems</h3><p>Every change is built and tested on Linux, macOS and Windows, with a crawler siege as one of the tests.</p><a class="more" href="https://github.com/Keerthivasan-Venkitajalam/Wicketgate/actions/workflows/ci.yml?query=branch%3Amain">The latest runs</a></article>
+        <article><h3>Signed builds</h3><p>Each download carries a record of the exact commit and workflow it was built from, and you can check it yourself.</p><div class="code"><code>gh attestation verify wicketgate-0.1.0-*.tar.gz -R Keerthivasan-Venkitajalam/Wicketgate</code></div></article>
+        <article><h3>Your turn</h3><p>Run the same siege on your own machine. This is the first test above, exactly as it was run.</p><div class="code"><code>cargo run -p loadtest -- --seconds 60 --warmup-s 10 --seed 7 --no-memory --swarm 20 --people 10 --workers 2</code></div></article>
+      </div>
+    </div>
+  </section>
+
+  <section class="limits" id="limits">
+    <div class="wrap">
+      <h2>Where it stops helping.</h2>
+      <ul class="walls">
+        <li><b>It hasn’t protected a real public site yet.</b> Every number here comes from a simulated site and crowd on one laptop. That’s why it starts by only watching.</li>
+        <li><b>The slowest pages barely improve.</b> One in twenty still takes 10 to 12 seconds, because somebody new has to wait while the site is busy.</li>
+        <li><b>Crawlers that wait still get in.</b> When all of them do, people give up on 20% of their pages at six times too much work, and on 36% at forty times.</li>
+        <li><b>The first seconds are the worst.</b> If the flood is already there when it starts, it needs ten to twenty seconds to learn which pages are heavy.</li>
+      </ul>
+      <h3 class="mid">Try something simpler first.</h3>
+      <p class="lead">Two of the people whose stories led to this fixed it another way. If one of these fits your site, start there.</p>
+      <div class="table"><table>
+        <thead><tr><th></th><th>What visitors need</th><th>A crawler with a real browser</th><th>How it went</th></tr></thead>
+        <tbody>
+          <tr><th><a href="https://github.com/TecharoHQ/anubis">Anubis</a></th><td>JavaScript, by default</td><td>Gets in if it solves a puzzle</td><td>About 99% less CPU on one Forgejo mirror<a class="ref" href="#s1" aria-label="Source 1">1</a></td></tr>
+          <tr><th>A login on heavy pages</th><td>An account</td><td>Stays out</td><td>CPU from 118% to 0.3% on another<a class="ref" href="#s4" aria-label="Source 4">4</a></td></tr>
+          <tr class="us"><th>Wicketgate</th><td>Cookies, only while it’s busy</td><td>Gets the time that is left over</td><td>For pages that have to stay open to everyone, or crawlers that solve the puzzle</td></tr>
+        </tbody></table></div>
+    </div>
+  </section>
+
+  <section class="get" id="get">
+    <div class="wrap">
+      <h2>Start by only watching.</h2>
+      <p class="lead">It lets everything through at first, and shows you who would have waited. Turn it on when you like what you see.</p>
+      <div class="downloads">
+        <a href="https://github.com/Keerthivasan-Venkitajalam/Wicketgate/releases/download/v0.1.0/wicketgate-0.1.0-x86_64-unknown-linux-gnu.tar.gz"><svg aria-hidden="true"><use href="#linux"/></svg><b>Linux</b><span>Intel and AMD</span></a>
+        <a href="https://github.com/Keerthivasan-Venkitajalam/Wicketgate/releases/download/v0.1.0/wicketgate-0.1.0-aarch64-unknown-linux-gnu.tar.gz"><svg aria-hidden="true"><use href="#linux"/></svg><b>Linux</b><span>ARM</span></a>
+        <a href="https://github.com/Keerthivasan-Venkitajalam/Wicketgate/releases/download/v0.1.0/wicketgate-0.1.0-aarch64-apple-darwin.tar.gz"><svg aria-hidden="true"><use href="#apple"/></svg><b>Mac</b><span>Apple silicon</span></a>
+        <a href="https://github.com/Keerthivasan-Venkitajalam/Wicketgate/releases/download/v0.1.0/wicketgate-0.1.0-x86_64-pc-windows-msvc.zip"><svg aria-hidden="true"><use href="#windows"/></svg><b>Windows</b><span>Intel and AMD</span></a>
+        <a href="https://github.com/Keerthivasan-Venkitajalam/Wicketgate/pkgs/container/wicketgate"><svg aria-hidden="true"><use href="#docker"/></svg><b>Container</b><span>ghcr.io</span></a>
+      </div>
+      <ol class="setup">
+        <li><h3>Try it on your computer</h3><div class="code"><code>wicketgate demo</code></div></li>
+        <li><h3>Ask your own logs</h3><div class="code"><code>wicketgate replay access.log --capacity 4</code></div><p>Reads nginx, Apache and Caddy logs. Nothing to install in front of your site.</p></li>
+        <li><h3>Watch your site</h3><div class="code"><code>wicketgate run --to http://127.0.0.1:3000 --listen 127.0.0.1:8080</code></div><p>Point your web server at port 8080. The dashboard is on 9180.</p></li>
+        <li><h3>Turn it on</h3><div class="code"><code>wicketgate run --to http://127.0.0.1:3000 --mode protect</code></div></li>
+      </ol>
+      <div class="specs">
+        <h3>The details</h3>
+        <dl>
+          <div><dt>Size</dt><dd>One file, about 8 MB, with the dashboard inside</dd></div>
+          <div><dt>Written in</dt><dd class="logos"><span><svg aria-hidden="true"><use href="#rust"/></svg>Rust</span></dd></div>
+          <div><dt>Works behind</dt><dd class="logos"><span><svg aria-hidden="true"><use href="#nginx"/></svg>nginx</span><span><svg aria-hidden="true"><use href="#caddy"/></svg>Caddy</span></dd></div>
+          <div><dt>Made with these in mind</dt><dd class="logos"><span><svg aria-hidden="true"><use href="#forgejo"/></svg>Forgejo</span><span><svg aria-hidden="true"><use href="#gitea"/></svg>Gitea</span></dd></div>
+          <div><dt>Never waits</dt><dd>git clone, fetch and push, Git LFS, robots.txt, and any path you name</dd></div>
+          <div><dt>Privacy</dt><dd>Addresses stay in memory and are never written to disk. A cookie is only set while the site is busy.</dd></div>
+          <div><dt>Also in the repository</dt><dd><a href="https://github.com/Keerthivasan-Venkitajalam/Wicketgate#audit">A site audit</a>, <a href="https://github.com/Keerthivasan-Venkitajalam/Wicketgate/tree/main/courier">deploys by git push</a> and <a href="https://github.com/Keerthivasan-Venkitajalam/Wicketgate/tree/main/adapters">versions for Node, Python and Cloudflare</a></dd></div>
+        </dl>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <ol class="sources">
+      <li id="s1"><a href="https://blog.philipp.info/2026/08/residential-proxy-crawlers-on-a-public-forgejo-mirror/">Residential-proxy crawlers on a public Forgejo mirror</a>, Philipp GIS &amp; IT, August 2026.</li>
+      <li id="s2"><a href="https://people.kernel.org/monsieuricon/creepy-crawlies">Creepy crawlies</a>, Konstantin Ryabitsev, who runs kernel.org’s servers.</li>
+      <li id="s3"><a href="https://www.glamelab.org/products/are-ai-bots-knocking-cultural-heritage-offline/">Are AI bots knocking cultural heritage offline?</a>, GLAM-E Lab. 27 of the 39 blamed bots that collect AI training data.</li>
+      <li id="s4"><a href="https://arthurbrugiere.fr/blog/2026/11/forgejo-against-ai-crawlers-with-caddy/">Keeping my self-hosted Forgejo public against AI crawlers, with only Caddy</a>, Arthur Brugière, November 2026.</li>
+      <li id="s5">Benchmarks: the release build in front of a simulated site on an Intel Core i9-13900H with Windows 11, 60 seconds after 10 seconds of calm, three runs each. <a href="https://github.com/Keerthivasan-Venkitajalam/Wicketgate/tree/main/docs/benchmarks">Method and all results</a>.</li>
+      <li id="s6">The page includes <a href="https://github.com/Keerthivasan-Venkitajalam/Wicketgate/blob/main/src/gate.rs">gate.rs</a> and <a href="https://github.com/Keerthivasan-Venkitajalam/Wicketgate/blob/main/src/cost.rs">cost.rs</a> unchanged. The line, the cookies and the crowd are <a href="https://github.com/Keerthivasan-Venkitajalam/Wicketgate/blob/main/site/engine/src/world.rs">rebuilt around them</a>, and a test checks that the result matches the real program.</li>
+    </ol>
+    <p class="end"><span>Made by <a href="https://github.com/Keerthivasan-Venkitajalam">Keerthivasan Venkitajalam</a></span><a class="gh" href="https://github.com/Keerthivasan-Venkitajalam/Wicketgate"><svg aria-hidden="true"><use href="#github"/></svg>Source on GitHub</a></p>
+  </div>
+</footer>
+<script type="module" src="main.js"></script>
+</body>
+</html>

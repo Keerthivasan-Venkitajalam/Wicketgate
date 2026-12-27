@@ -1,7 +1,7 @@
 # @wicketgate/wasm
 
-**The real Wicketgate gate engine, compiled to WebAssembly — so Node, Deno, Bun
-and browsers all run the exact same measured Rust logic, not a reimplementation.**
+**`wicketgate-core`, the small Wicketgate gate, compiled to WebAssembly for Node,
+Deno, Bun and browsers.**
 
 Wicketgate is a gate for small sites under crawler load: it learns what each page
 costs and, when the server is short of capacity, makes the expensive pages take
@@ -13,10 +13,12 @@ wrapper around [`wicketgate-core`](../../wicketgate-core) — the pure,
 deterministic Rust crate that makes the admission decision. The core holds no
 clock, no randomness and no secret (the host supplies `nowMs`, `randNonce` and
 `secret`), which is exactly what lets it compile to `wasm32-unknown-unknown` and
-run anywhere JavaScript runs. The decision you get here is **byte-for-byte the
-same** one the Rust reverse proxy and the Cloudflare Worker edge adapter make.
+run anywhere JavaScript runs. The Cloudflare Worker adapter runs the
+same crate.
 
-> **This is the core decision engine, not the full proxy.** It gives you the
+> **This is not the engine inside the Wicketgate proxy.** The proxy budgets
+> seconds of server time; this gate counts requests in flight, which is simpler.
+> The published benchmarks were measured on the proxy, not on this. It gives you the
 > concurrency budget, the learned per-route cost (EWMA), the signed
 > returning-visitor cookie, and the 503 waiting page. It does **not** include the
 > full Wicketgate proxy's bot-list / verified-crawler handling, honeypot decoys,

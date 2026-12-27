@@ -1,7 +1,8 @@
-//! # wicketgate-core — the portable engine behind the Wicketgate gate
+//! # wicketgate-core — a small, portable Wicketgate gate
 //!
-//! A **pure, deterministic** implementation of Wicketgate's cost-aware admission
-//! logic, carved out so the exact same decision can run anywhere Rust compiles —
+//! A **pure, deterministic** version of Wicketgate's cost-aware admission. The proxy
+//! has a fuller engine of its own, which budgets seconds of server time; this one
+//! counts requests in flight, and can run anywhere Rust compiles —
 //! including **`wasm32-unknown-unknown`**, which is what makes an edge adapter (a
 //! Cloudflare Worker, a Durable Object) or any JS runtime (Node/Deno/Bun/browser
 //! via WebAssembly) possible.
@@ -36,7 +37,7 @@
 //! gate only counts what it *would* have done.
 //!
 //! This mirrors the proven TypeScript (`@wicketgate/node`) and Python
-//! (`wicketgate`) cores exactly; it is the one measured engine, not a new design.
+//! (`wicketgate`) cores exactly. The Rust proxy does not use it.
 //!
 //! ## Example
 //!

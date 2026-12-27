@@ -1,7 +1,7 @@
 {
   "name": "@wicketgate/wasm",
   "version": "0.1.0",
-  "description": "The real Wicketgate decision engine (the Rust wicketgate-core) compiled to WebAssembly, so Node, Deno, Bun and browsers all run the exact same measured gate — not a reimplementation.",
+  "description": "wicketgate-core, the small Wicketgate gate, compiled to WebAssembly for Node, Deno, Bun and browsers.",
   "keywords": [
     "wasm",
     "webassembly",

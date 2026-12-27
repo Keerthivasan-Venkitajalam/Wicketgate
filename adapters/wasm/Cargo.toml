@@ -3,7 +3,7 @@ name = "wicketgate-wasm"
 version = "0.1.0"
 edition = "2024"
 rust-version = "1.95"
-description = "The real Wicketgate decision engine (wicketgate-core) compiled to WebAssembly with wasm-bindgen, so Node, Deno, Bun and browsers all run the exact same measured Rust gate — not a reimplementation."
+description = "wicketgate-core, the small Wicketgate gate, compiled to WebAssembly with wasm-bindgen for Node, Deno, Bun and browsers."
 license = "MIT"
 repository = "https://github.com/Keerthivasan-Venkitajalam/Wicketgate"
 keywords = ["wasm", "webassembly", "rate-limiting", "edge", "crawler"]
@@ -20,8 +20,7 @@ categories = ["wasm", "web-programming"]
 crate-type = ["cdylib"]
 
 [dependencies]
-# The one measured brain — the exact same crate the Rust proxy and the edge
-# adapter use. No reimplementation.
+# The same crate the edge adapter uses. The proxy has its own, fuller engine.
 wicketgate-core = { path = "../../wicketgate-core" }
 # The JS <-> WASM bridge. `js-sys` is wasm-bindgen's own companion crate (same
 # project) for building/reading plain JS objects (Object, Array, Reflect,

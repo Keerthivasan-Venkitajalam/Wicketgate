@@ -1,0 +1,8 @@
+{
+  "name": "wicketgate-recordings",
+  "private": true,
+  "type": "module",
+  "description": "Makes the GIFs on the website from the real program. Needs ffmpeg and Microsoft Edge or Chrome.",
+  "scripts": { "record": "node record.mjs" },
+  "dependencies": { "playwright-core": "1.52.0" }
+}

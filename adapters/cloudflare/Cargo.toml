@@ -24,8 +24,8 @@ publish = false
 crate-type = ["cdylib"]
 
 [dependencies]
-# The portable, pure, wasm-compilable decision engine — the exact same brain the
-# native Rust proxy runs. Path dep so the edge and the server never drift.
+# The small, pure gate that compiles to wasm. The native proxy has its own, fuller
+# engine.
 wicketgate-core = { path = "../../wicketgate-core" }
 # The official Cloudflare workers-rs SDK. Re-exports js-sys / wasm-bindgen /
 # web-sys, so this crate needs no direct wasm-bindgen dependency.

@@ -1,16 +1,16 @@
 # wicketgate-core
 
-**The portable, pure-Rust engine behind the Wicketgate gate — the one measured
-brain, compiled to run anywhere.**
+**A small, pure-Rust Wicketgate gate that compiles to run anywhere.**
 
 Wicketgate is a gate for small sites under crawler load: it learns what each page
 costs and, when the server is short of capacity, makes the expensive pages take
 turns while cheap pages and already-browsing visitors keep flowing. No CAPTCHA,
 no client-side JavaScript, no account.
 
-The full reverse proxy lives in the root crate. This crate is the **decision
-logic on its own**, extracted so the *exact same* behavior can run outside a
-Tokio server — most importantly on the **edge** (a Cloudflare Worker, a Durable
+The full reverse proxy lives in the root crate and has a fuller engine of its
+own, which budgets seconds of server time. This crate is **simpler**: it counts
+requests in flight. The [benchmarks](../docs/benchmarks) were measured on the
+proxy, not on this. It exists so a gate can run outside a Tokio server — most importantly on the **edge** (a Cloudflare Worker, a Durable
 Object) and in **any JS runtime** (Node / Deno / Bun / the browser) through
 WebAssembly.
 
@@ -58,7 +58,7 @@ protect the server. In **observe** mode nothing is ever blocked; the gate only
 counts what it *would* have done.
 
 This mirrors the proven TypeScript (`@wicketgate/node`) and Python (`wicketgate`)
-adapters precisely. It is the one measured engine, not a second design.
+adapters precisely. The Rust proxy does not use it.
 
 ## API sketch
 
@@ -104,16 +104,16 @@ constant-time verify, injected-time TTL), and [`waiting_page`].
                  │  (this crate: the brain)  │
                  └────────────┬──────────────┘
                               │ same decision, everywhere
-      ┌───────────────┬───────┴────────┬────────────────────┐
-      ▼               ▼                ▼                    ▼
- Rust proxy     Edge adapter      JS/WASM bindings      future hosts
- (root crate)   (CF Worker /      (Node/Deno/Bun/       (any wasm runtime,
-                Durable Object)    browser)              any `now_ms` clock)
+              ┌───────────────┴┬────────────────────┐
+              ▼                ▼                    ▼
+        Edge adapter      JS/WASM bindings      future hosts
+        (CF Worker /      (Node/Deno/Bun/       (any wasm runtime,
+         Durable Object)   browser)              any `now_ms` clock)
 ```
 
 The host supplies the three impure things the core refuses to invent — the clock
 (`now_ms`), the randomness (`rand_nonce`), and the secret — and gets back a
-decision that is identical to the one the measured Rust proxy would make.
+decision that depends on nothing else.
 
 ## License
 

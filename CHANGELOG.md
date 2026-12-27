@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- [A website](https://keerthivasan-venkitajalam.github.io/Wicketgate/) with recordings of the real program, a simulation that runs the gate's own code in the page, and charts drawn from the raw benchmark files
+- Sixteen more crowds in the [benchmarks](docs/benchmarks/#sixteen-crowds)
+- Corrected: the documentation said `wicketgate-core`, the Cloudflare Worker and the WebAssembly package run the proxy's own engine. They run a smaller gate that counts requests in flight, and the benchmarks were not measured on it
+
 ## 0.1.0 – 2026-12-27
 
 First version.
@@ -26,8 +32,8 @@ First version.
 - [`adapters/node`](adapters/node/) (`@wicketgate/node`): the cost-aware gate as one-line middleware for Express, Fastify, Koa and raw `node:http`, with zero runtime dependencies
 - [`adapters/python`](adapters/python/): the same gate as pure-stdlib WSGI (Flask, Django) and ASGI (FastAPI, Starlette) middleware
 - Each in-process adapter (Node, Python) is an honest, tested re-implementation of the gate's idea — not a binding to the Rust engine, and without its bot-list checks, decoys, cache or WAF
-- [`wicketgate-core`](wicketgate-core/): the gate's decision logic (cost budget, per-route cost learning, signed passes, waiting page) as a pure, dependency-light Rust crate (`hmac` + `sha2` only) that compiles to `wasm32-unknown-unknown` — one measured engine other runtimes embed
-- [`adapters/cloudflare`](adapters/cloudflare/): the real gate at the edge — a Rust Cloudflare Worker running `wicketgate-core` with the shared budget in a Durable Object; verified by a `wrangler` dry-run build (deploy needs your own Cloudflare account)
-- [`adapters/wasm`](adapters/wasm/) (`@wicketgate/wasm`): `wicketgate-core` compiled to WebAssembly so Node, Deno, Bun and the browser run the actual Rust engine (not a reimplementation), with a passing Node test suite against the wasm output
+- [`wicketgate-core`](wicketgate-core/): a smaller gate (requests in flight, per-route cost learning, signed passes, waiting page) as a pure, dependency-light Rust crate (`hmac` + `sha2` only) that compiles to `wasm32-unknown-unknown`. It is not the engine inside the proxy, and the benchmarks were not measured on it
+- [`adapters/cloudflare`](adapters/cloudflare/): a gate at the edge — a Rust Cloudflare Worker running `wicketgate-core` with the shared budget in a Durable Object; verified by a `wrangler` dry-run build (deploy needs your own Cloudflare account)
+- [`adapters/wasm`](adapters/wasm/) (`@wicketgate/wasm`): `wicketgate-core` compiled to WebAssembly for Node, Deno, Bun and the browser, with a passing Node test suite against the wasm output
 - [`loadtest`](loadtest/) runs the release binary under a simulated crawler swarm and measures it from outside; [results](docs/benchmarks/) for five scenarios, three runs each
 - `audit` also scans inline `<script>` bodies for secrets

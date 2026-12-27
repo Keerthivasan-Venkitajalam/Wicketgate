@@ -1,10 +1,10 @@
-//! # wicketgate-cloudflare — the real gate at the edge
+//! # wicketgate-cloudflare — a gate at the edge
 //!
 //! A Cloudflare Worker, written in Rust and compiled to WebAssembly, that fronts
-//! an origin and applies Wicketgate's **cost-aware admission** using the exact
-//! same engine the native Rust proxy runs: [`wicketgate_core`]. There is no
-//! second implementation and no approximation of the decision logic — it is the
-//! one measured brain, running on the edge.
+//! an origin and applies Wicketgate's **cost-aware admission** using
+//! [`wicketgate_core`]. That is a smaller gate than the one in the native Rust
+//! proxy: it counts requests in flight, where the proxy budgets seconds of server
+//! time, and the published benchmarks were not measured on it.
 //!
 //! ## How the shared budget is made real
 //!

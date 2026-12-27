@@ -1,13 +1,13 @@
 # wicketgate-cloudflare
 
-**The real Wicketgate gate at the edge — a Cloudflare Worker, written in Rust and
+**A Wicketgate gate at the edge — a Cloudflare Worker, written in Rust and
 compiled to WebAssembly, that fronts your origin and makes expensive pages take
 turns under crawler load.**
 
-This adapter runs the *exact same* decision engine as the native Rust proxy:
-[`wicketgate-core`](../../wicketgate-core), compiled to `wasm32-unknown-unknown`.
-There is no second implementation of the logic and no approximation — it is the
-one measured brain, running on Cloudflare's edge.
+This adapter runs [`wicketgate-core`](../../wicketgate-core), compiled to
+`wasm32-unknown-unknown`. That is a smaller gate than the one inside the native
+Rust proxy: it counts requests in flight, where the proxy budgets seconds of
+server time. The published benchmarks were measured on the proxy, not on this.
 
 ```
         client ──▶ Cloudflare Worker (this crate, WASM)

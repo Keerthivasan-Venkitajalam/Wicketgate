@@ -1,11 +1,11 @@
-//! # wicketgate-wasm — the real Wicketgate engine, in WebAssembly
+//! # wicketgate-wasm — the small Wicketgate gate, in WebAssembly
 //!
 //! A thin [`wasm_bindgen`] wrapper around [`wicketgate_core`], the pure,
-//! deterministic Rust crate that makes Wicketgate's admission decision. Compiled
+//! deterministic Rust crate that decides who may pass. Compiled
 //! to `wasm32-unknown-unknown`, it lets **any** JavaScript runtime — Node, Deno,
-//! Bun, or a browser — run the *exact same measured logic* the Rust reverse proxy
-//! and the edge (Cloudflare Worker) adapter run. It is not a reimplementation of
-//! the gate in JS; it *is* the gate, compiled.
+//! Bun, or a browser — run the same crate as the edge (Cloudflare Worker) adapter.
+//! The reverse proxy has a fuller engine of its own, which budgets seconds of server
+//! time where this one counts requests in flight.
 //!
 //! The core is impure-input-driven on purpose: it holds no clock, no RNG and no
 //! secret, so this wrapper simply passes the host's `nowMs`, `randNonce` and

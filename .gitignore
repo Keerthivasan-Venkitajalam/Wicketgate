@@ -4,3 +4,10 @@
 /courier/courier-data
 /loadtest/results
 .claude/
+/site/dist
+/site/engine/target
+/site/*/node_modules
+/site/tickets/frames
+/promo/*/node_modules
+/promo/linkedin/frames
+/site/record/take
