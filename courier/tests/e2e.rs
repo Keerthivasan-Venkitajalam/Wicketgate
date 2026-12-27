@@ -255,7 +255,11 @@ fn a_deploy_is_audited_through_a_real_wicketgate_and_the_findings_are_real() {
     // The app's gate must not outlive what started it, or it keeps the port for good.
     let settings = std::fs::read_to_string(data_dir.join("apps").join("leaky").join("wicketgate.toml")).unwrap();
     let gate: u16 = settings.split("listen = \"127.0.0.1:").nth(1).and_then(|s| s.split('"').next()).unwrap().parse().unwrap();
-    assert!(answers(gate), "the gate should be up before it is stopped");
+    let start = Instant::now();
+    while !answers(gate) {
+        assert!(start.elapsed() < Duration::from_secs(10), "the gate on port {gate} never came up");
+        std::thread::sleep(Duration::from_millis(50));
+    }
     if cfg!(unix) {
         // What systemd does to stop a service.
         assert!(Command::new("kill").args(["-TERM", &d.child.id().to_string()]).status().unwrap().success());

@@ -2,7 +2,7 @@
 
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, ChildStdout, Command, Stdio};
 use std::sync::mpsc::{Receiver, channel};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -17,6 +17,8 @@ struct Gate {
     child: Child,
     at: SocketAddr,
     dashboard: SocketAddr,
+    /// Kept open, so the program always has somewhere to print.
+    _said: BufReader<ChildStdout>,
 }
 
 impl Drop for Gate {
@@ -26,7 +28,13 @@ impl Drop for Gate {
     }
 }
 
+/// A running gate. A free port can be taken by another test before the gate gets to it, and then
+/// the gate stops with an error, so it is started again on other ports.
 fn gate(site: SocketAddr, settings: &str) -> Gate {
+    (0..5).find_map(|_| try_gate(site, settings)).expect("the gate did not start")
+}
+
+fn try_gate(site: SocketAddr, settings: &str) -> Option<Gate> {
     let (at, dashboard) = (free_port(), free_port());
     let file = std::env::temp_dir().join(format!("wicketgate-{}-{}.toml", std::process::id(), at.port()));
     std::fs::write(
@@ -34,20 +42,27 @@ fn gate(site: SocketAddr, settings: &str) -> Gate {
         format!("listen = \"{at}\"\nupstream = \"http://{site}\"\ndashboard = \"{dashboard}\"\nfetch_lists = false\nsigned_agents = []\n{settings}"),
     )
     .unwrap();
-    let child = Command::new(env!("CARGO_BIN_EXE_wicketgate"))
+    let mut child = Command::new(env!("CARGO_BIN_EXE_wicketgate"))
         .args(["run", "--config"])
         .arg(&file)
-        .stdout(Stdio::null())
+        .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .spawn()
         .unwrap();
-    let start = Instant::now();
-    while TcpStream::connect(at).is_err() {
-        assert!(start.elapsed() < Duration::from_secs(10), "did not start");
-        thread::sleep(Duration::from_millis(20));
+    // It prints its mode once it holds both ports. Connecting to find out would also succeed when
+    // another test's server is on the port, or just before the gate gives up.
+    let mut said = BufReader::new(child.stdout.take().unwrap());
+    let mut line = String::new();
+    while !line.trim_start().starts_with("mode ") {
+        line.clear();
+        if said.read_line(&mut line).unwrap() == 0 {
+            let _ = child.wait();
+            let _ = std::fs::remove_file(file);
+            return None;
+        }
     }
     let _ = std::fs::remove_file(file);
-    Gate { child, at, dashboard }
+    Some(Gate { child, at, dashboard, _said: said })
 }
 
 /// What the site received, and the socket to answer on.
