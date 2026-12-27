@@ -1,0 +1,78 @@
+<!doctype html><meta charset="utf-8"><title>Wicketgate, the film</title>
+<style>
+@font-face{font-family:Inter;src:url(/site/public/fonts/inter.woff2);font-weight:100 900}
+*{box-sizing:border-box;margin:0}body{width:1080px;height:1350px;overflow:hidden;background:#fff;color:#1d1d1f;font:600 40px/1.1 Inter;letter-spacing:-.03em;-webkit-font-smoothing:antialiased}
+body>*,.s>*{position:absolute}.s{inset:0;opacity:0;overflow:hidden}
+#shot{inset:0;width:1080px;height:1350px}
+.say{left:72px;top:84px;width:936px;font-size:96px;line-height:1.01;letter-spacing:-.05em;opacity:0}.say b{display:block;font-weight:600}.soft{color:#86868b}.blue{color:#0071e3}
+#sheet{left:76px;top:304px;font-size:36px;font-weight:500;color:#6e6e73;letter-spacing:-.022em;opacity:0}
+.lab{font-size:48px;color:#86868b;left:60px}.num{font-size:92px;letter-spacing:-.052em;right:60px;text-align:right;font-variant-numeric:tabular-nums}.lab.blue,.num.blue{color:#0071e3}
+.win{left:60px;width:960px;height:446px;border-radius:26px;background:#fff;overflow:hidden;box-shadow:0 0 0 1.5px #00000012,0 24px 60px #00000021}
+.bar{height:58px;background:#f4f4f6;border-bottom:1.5px solid #e4e4e8;display:flex;align-items:center;gap:12px;padding:0 22px;position:relative}.bar u{width:16px;height:16px;border-radius:50%;background:#d5d5da}
+.bar span{margin:0 auto;font:500 23px/1 Inter;letter-spacing:-.01em;color:#515158;background:#e9e9ed;border-radius:10px;padding:9px 20px;max-width:640px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.bar s{position:absolute;left:0;bottom:-2px;height:5px;background:#0071e3}.win img{display:block;width:960px}
+.clock{left:0;right:0;bottom:36px;text-align:center;font-size:30px;font-weight:500;color:#6e6e73;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+#honest{background:#000;color:#f5f5f7}.line{left:72px;width:936px;font-size:88px;line-height:1.03;letter-spacing:-.049em}
+#sign{left:72px;top:314px;display:flex;align-items:center;gap:18px;font-size:42px;opacity:0}#sign svg{width:42px;height:46px}#url{left:72px;top:380px;font-size:31px;font-weight:500;color:#6e6e73;letter-spacing:-.022em;opacity:0}
+</style>
+<img id="shot">
+<p class="say" id="a1"><b>This is the line for</b><b>a small website.</b></p>
+<p class="say" id="a2"><b>One person.</b><b class="soft" id="a3">The rest are crawlers.</b></p>
+<p class="say" id="b1"><b>A new address</b><b>every time.</b></p>
+<p class="say" id="b2"><b>Blocking addresses</b><b>does nothing.</b></p>
+<p class="say" id="c1"><b>Wicketgate</b><b>stands in front.</b></p>
+<p class="say" id="d1"><b>It learns which pages</b><b>are expensive.</b></p><p id="sheet">One sheet is 5 ms of server time.</p>
+<p class="say" id="e1"><b>The expensive ones</b><b>take turns.</b></p>
+<p class="say" id="e2"><b>People who are already</b><b>reading go first.</b></p>
+<div class="s" id="race" style="background:#f5f5f7"><p class="lab" style="top:62px">Without</p><p class="num" id="n0" style="top:28px"></p><div class="win" id="w0" style="top:142px"><div class="bar"><u></u><u></u><u></u><span id="u0"></span><s id="l0"></s></div><img id="i0"></div>
+<p class="lab blue" style="top:694px">With Wicketgate</p><p class="num blue" id="n1" style="top:660px"></p><div class="win" id="w1" style="top:774px"><div class="bar"><u></u><u></u><u></u><span id="u1"></span><s id="l1"></s></div><img id="i1"></div><p class="clock" id="clock"></p></div>
+<div class="s" id="honest"><p class="line" id="h1" style="top:270px">Simulated crowds,<br>on one laptop.</p><p class="line" id="h2" style="top:545px">The slowest pages<br>barely improve.</p><p class="line" id="h3" style="top:820px">Crawlers that wait<br>still get in.</p></div>
+<p class="say" id="f1"><b>But people can</b><b>keep reading.</b></p><p class="say" id="f2"><b>Crawlers can</b><b>take a number.</b></p>
+<p id="sign"><svg viewBox="0 0 26 28"><path d="M1.5 26.5V12a11.5 10.5 0 0 1 23 0v14.5" fill="none" stroke="#1d1d1f" stroke-width="2.4" stroke-linecap="round"/><path d="M8.5 26.5V18a4.5 4.5 0 0 1 9 0v8.5z" fill="#0071e3"/></svg>Wicketgate</p><p id="url">keerthivasan-venkitajalam.github.io/Wicketgate</p>
+<script type="module">
+import { END, FPS, RACE, RUN, START as S } from './beats.mjs';
+import { SHOTS } from '/site/tickets/film.mjs';
+const $ = (id) => document.getElementById(id), clamp = (v) => Math.min(1, Math.max(0, v)), out = (k) => 1 - (1 - clamp(k)) ** 4;
+const take = await (await fetch('recording/take.json')).json();
+/** Words come up as they appear, and leave a little faster. */
+const show = (id, t, from, to = 1e9) => {
+  const a = out((t - from) / 0.7), b = clamp((to - t) / 0.25), el = $(id);
+  el.style.opacity = Math.min(clamp((t - from) / 0.4), b);
+  el.style.transform = `translateY(${((1 - a) * 34).toFixed(2)}px)`;
+};
+const picture = async (el, src) => { if (el.dataset.src !== src) { el.dataset.src = src; el.src = src; await el.decode(); } };
+const scenes = Object.entries(S).reverse();
+
+window.seek = async (f) => {
+  const t = (f + 0.001) / FPS, waits = [], [name, start] = scenes.find(([, at]) => t >= at), shot = SHOTS[name];
+  if (shot) waits.push(picture($('shot'), `/site/tickets/frames/film/${name}/${String(Math.min(Math.round((shot.still ?? shot.seconds) * FPS) - 1, Math.floor((t - start) * FPS))).padStart(4, '0')}.png`));
+  show('a1', t, -1, 4.3); show('a2', t, 4.8, S.address - 0.05); $('a3').style.opacity = clamp((t - 6.3) / 0.4);
+  show('b1', t, S.address + 0.35, S.address + 4.6); show('b2', t, S.address + 4.9, S.gate);
+  show('c1', t, S.gate + 0.25, S.cost);
+  show('d1', t, S.cost + 0.05, S.turns); show('sheet', t, S.cost + 1.3, S.turns);
+  show('e1', t, S.turns + 0.05, S.turns + 2.8); show('e2', t, S.turns + 3.1, S.race);
+  $('race').style.opacity = name === 'race' ? 1 : 0;
+  if (name === 'race') {
+    const here = t - S.race, at = Math.min(take.seconds, Math.max(0, here - RUN.from) * RUN.speed) * 1000;
+    take.sides.forEach(({ log, shots }, i) => {
+      const n = log.filter((v) => v.opened && v.opened <= at).length, visit = log.findLast((v) => v.asked <= at) || log[0], up = out((here - 0.05 - i * 0.12) / 0.8);
+      let s = shots[0]; for (const x of shots) { if (x.at > at) break; s = x; }
+      // A number that has just gone up is a little larger for a moment.
+      const last = log.filter((v) => v.opened && v.opened <= at).at(-1)?.opened, pop = last === undefined ? 0 : clamp(1 - (at - last) / 700);
+      $(`n${i}`).textContent = `${n} ${n === 1 ? 'page' : 'pages'}`;
+      $(`n${i}`).style.cssText += `;transform-origin:100% 60%;transform:scale(${(1 + pop * pop * 0.07).toFixed(4)})`;
+      $(`w${i}`).style.transform = `translateY(${((1 - up) * 90).toFixed(2)}px)`; $(`w${i}`).style.opacity = clamp((here - i * 0.12) / 0.3);
+      $(`u${i}`).textContent = `forge.example${visit.path}`;
+      $(`l${i}`).style.width = `${visit.opened <= at ? 0 : 100 * Math.min(0.92, 1 - Math.exp(-(at - visit.asked) / 4000))}%`;
+      waits.push(picture($(`i${i}`), `recording/${s.file}`));
+    });
+    $('clock').textContent = here < RUN.from ? 'The same site, twice. The same crawlers.' : `${Math.round(at / 1000)} ${Math.round(at / 1000) === 1 ? 'second' : 'seconds'} in, shown three times as fast`;
+  }
+  $('honest').style.opacity = name === 'honest' ? 1 : name === 'ending' ? clamp(1 - (t - S.ending) / 0.35) : 0;
+  if (name === 'honest') { show('h1', t, S.honest + 0.25); show('h2', t, S.honest + 3.55); show('h3', t, S.honest + 5.85); }
+  show('f1', t, S.ending + 1.6, S.ending + 5.6); show('f2', t, S.ending + 5.9); show('sign', t, S.ending + 7.0); show('url', t, S.ending + 7.3);
+  await Promise.all(waits);
+};
+await document.fonts.load('600 40px Inter');
+window.ready = true;
+</script>

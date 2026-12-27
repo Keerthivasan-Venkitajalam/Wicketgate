@@ -3,6 +3,7 @@
 ## Unreleased
 
 - [A website](https://keerthivasan-venkitajalam.github.io/Wicketgate/) with recordings of the real program, a simulation that runs the gate's own code in the page, and charts drawn from the raw benchmark files
+- A [film, a picture and the words that go with them](promo/), with everything needed to make them again
 - Sixteen more crowds in the [benchmarks](docs/benchmarks/#sixteen-crowds)
 - Corrected: the documentation said `wicketgate-core`, the Cloudflare Worker and the WebAssembly package run the proxy's own engine. They run a smaller gate that counts requests in flight, and the benchmarks were not measured on it
 

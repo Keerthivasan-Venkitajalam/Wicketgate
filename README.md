@@ -25,7 +25,7 @@ It does not try to guess who is human.
 
 <img src="site/public/media/race.gif" alt="Two browser windows side by side, clicking through the same site under the same crawlers. In 36 seconds one person reads 3 pages without Wicketgate, the other reads 18 with it." width="820">
 
-<sub>The same 36 seconds, recorded from the real program in front of a simulated site and shown three times as fast.</sub>
+<sub>The same 36 seconds, recorded from the real program in front of a simulated site and shown three times as fast. There is also [a one-minute film](promo/linkedin/wicketgate.mp4).</sub>
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/dashboard-dark.png">
@@ -59,14 +59,14 @@ Or take a ready-made program for Linux, Windows or a Mac with Apple silicon from
 
 The demo runs on your computer only: a site that can work on two pages at once, a crawler that uses a new address for every request, and eight simulated people. Watch it at <http://127.0.0.1:9180>.
 
-| Eight different crowds, 40 seconds each | Without | With |
+| [Sixteen different crowds](docs/benchmarks/#sixteen-crowds), 40 seconds each | Without | With |
 |---|---:|---:|
-| A typical page takes | 9.9–10.0 s | 0.25–0.40 s |
-| One page in twenty is slower than | 10.2–10.3 s | 4.9–8.5 s |
-| Pages eight people could open | 24 | 76–100 |
-| Pages preceded by the waiting page | 0 % | 20–38 % |
-| Crawler requests that got a page | 7–11 % | 18–19 % |
-| How busy the site is | 100 % | 76–79 % |
+| A typical page takes | 9.9–10.0 s | under 0.5 s in 13 of 16, up to 2.5 s in the others |
+| One page in twenty is slower than | 10.0–10.3 s | 4.4–8.3 s |
+| Pages eight people could open | 23–24 | 59–100 |
+| Pages preceded by the waiting page | 0 % | 17–58 % |
+| Crawler requests that got a page | 7–11 % | 16–21 % |
+| How busy the site is | 99–100 % | 75–80 % |
 
 This is a simulation, not a measurement of a real site. The first seconds are the worst, because nothing is known about the pages yet: in a 25-second run a typical page took 1.2 s. Crawlers get *more* pages too, because the server stops wasting time on pages nobody waits for any more.
 

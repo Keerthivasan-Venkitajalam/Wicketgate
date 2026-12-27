@@ -15,18 +15,25 @@ function gateMark(c, x, y, s, ink, door) {
   c.fillStyle = door; c.fill(new Path2D('M8.5 26.5V18a4.5 4.5 0 0 1 9 0v8.5z'));
   c.restore();
 }
-function paper(n) {
+function paper(n, kind) {
   const w = 1024, h = Math.round(w * H), cv = Object.assign(document.createElement('canvas'), { width: w, height: h }), c = cv.getContext('2d');
-  const you = n === 1, ink = you ? '#fff' : INK, soft = you ? '#ffffffd9' : SOFT;
+  const you = kind === 'blue' || (kind === 'queue' && n === 1), ink = you ? '#fff' : INK, soft = you ? '#ffffffd9' : SOFT;
   c.fillStyle = you ? BLUE : '#fafaf9'; c.fillRect(0, 0, w, h);
   c.textBaseline = 'alphabetic';
   gateMark(c, 84, 84, 2.5, ink, you ? '#fff' : BLUE);
   c.font = '600 44px Inter'; c.fillStyle = ink; c.letterSpacing = '-0.6px'; c.fillText('wicketgate', 170, 142);
   c.textAlign = 'right'; c.fillStyle = soft; c.font = '500 40px Inter'; c.fillText(you ? 'visit 7' : 'visit 1', w - 88, 142);
   c.textAlign = 'center'; c.fillStyle = ink;
-  const s = String(n), size = s.length < 3 ? 640 : s.length < 4 ? 500 : 390;
-  c.font = `650 ${size}px Inter`; c.letterSpacing = `${-size * 0.05}px`;
-  c.fillText(s, w / 2 - size * 0.025, 660 + size * 0.2);
+  if (kind === 'address') {
+    // Addresses set aside for examples, so nobody's own is in the picture.
+    const [a, b] = [['203.0', '113'], ['198.51', '100'], ['192.0', '2']][n % 3], last = 1 + (n * 97) % 254;
+    c.font = '640 232px Inter'; c.letterSpacing = '-11px';
+    c.fillText(`${a}.`, w / 2 - 6, 540); c.fillText(`${b}.${last}`, w / 2 - 6, 772);
+  } else {
+    const s = String(n), size = s.length < 3 ? 640 : s.length < 4 ? 500 : 390;
+    c.font = `650 ${size}px Inter`; c.letterSpacing = `${-size * 0.05}px`;
+    c.fillText(s, w / 2 - size * 0.025, 660 + size * 0.2);
+  }
   c.letterSpacing = '-1px'; c.font = '600 62px Inter'; c.fillText(you ? 'still reading' : NAMES[(n - 2) % NAMES.length], w / 2, h - 190);
   c.font = '500 42px Inter'; c.fillStyle = soft; c.letterSpacing = '-0.4px';
   c.fillText(you ? 'go ahead' : 'please wait your turn', w / 2, h - 116);
@@ -49,13 +56,13 @@ const back = (() => {
 })();
 
 /** Where the strip runs: a heading that swings from side to side, followed step by step. */
-function road({ swing, wave, phase, drift, from, to }) {
+function road({ swing, wave, phase, drift, from, to, at: [atx, atz] = [0, 0] }) {
   const ds = 0.01, at = [], N = Math.round((to - from) / ds);
   const heading = (s) => drift + swing * Math.sin((s / wave) * 2 * Math.PI + phase);
   let x = 0, z = 0; const zero = Math.round(-from / ds), raw = [];
   for (let i = 0; i <= N; i++) { const a = heading(from + i * ds); raw.push([x, z, a]); x += Math.cos(a) * ds; z -= Math.sin(a) * ds; }
   const [ox, oz] = raw[zero];
-  for (const [px, pz, a] of raw) at.push([px - ox, pz - oz, a]);
+  for (const [px, pz, a] of raw) at.push([px - ox + atx, pz - oz + atz, a]);
   return (s) => { const f = Math.min(N - 1, Math.max(0, (s - from) / ds)), i = Math.floor(f), k = f - i, A = at[i], B = at[i + 1]; return [A[0] + (B[0] - A[0]) * k, A[1] + (B[1] - A[1]) * k, A[2] + (B[2] - A[2]) * k]; };
 }
 
@@ -76,24 +83,97 @@ scene.add(sun, sun.target);
 const papers = new Map();
 // Light that bounces off the white floor reaches standing paper from below. The glow stands in for it.
 const sheet = (map, side, glow) => new THREE.MeshLambertMaterial({ map, alphaTest: 0.5, side, shadowSide: THREE.DoubleSide, emissive: '#fff', emissiveMap: map, emissiveIntensity: glow });
-const skin = (n) => { if (!papers.has(n)) papers.set(n, sheet(paper(n), THREE.FrontSide, 0.4)); return papers.get(n); };
+const skin = (n, kind) => { const k = kind + n; if (!papers.has(k)) papers.set(k, sheet(paper(n, kind), THREE.FrontSide, 0.4)); return papers.get(k); };
+/** Lets go of every printed ticket. Called between shots. */
+window.forget = () => { for (const m of papers.values()) { m.map.dispose(); m.dispose(); } papers.clear(); };
 const plain = sheet(back, THREE.BackSide, 0.26);
 
-function lay(way, head, first, count, lean) {
-  strip.clear();
+// The same pieces of paper are bent again for every picture.
+const pool = [];
+let used = 0;
+function lay({ road: r, head, first, count, lean = 0.05, kind = 'queue' }) {
+  const way = roadFor(r);
   for (let i = 0; i < count; i++) {
-    const g = new THREE.PlaneGeometry(W, H, STEPS, 8), p = g.attributes.position;
+    if (!pool[used]) {
+      const g = new THREE.PlaneGeometry(W, H, STEPS, 8), f = new THREE.Mesh(g), b = new THREE.Mesh(g, plain);
+      g.userData.flat = g.attributes.position.array.slice();
+      f.castShadow = f.receiveShadow = b.receiveShadow = true; f.frustumCulled = b.frustumCulled = false;
+      strip.add(f, b); pool[used] = [g, f, b];
+    }
+    const [g, f, b] = pool[used++], p = g.attributes.position, flat = g.userData.flat;
     for (let v = 0; v < p.count; v++) {
-      const u = p.getX(v) + W / 2, y = p.getY(v) + H / 2, s = head + i * W + u, [x, z, a] = way(s);
+      const u = flat[v * 3] + W / 2, y = flat[v * 3 + 1] + H / 2, s = head + i * W + u, [x, z, a] = way(s);
       // The top of a standing strip leans a little, more where it turns.
       const k = lean * (y / H) ** 2 * Math.sin(s * 1.7 + 0.6);
       p.setXYZ(v, x + Math.sin(a) * k, y - 0.012, z + Math.cos(a) * k);
     }
-    g.computeVertexNormals();
-    const f = new THREE.Mesh(g, skin(first + i)), b = new THREE.Mesh(g, plain);
-    f.castShadow = f.receiveShadow = b.receiveShadow = true;
-    strip.add(f, b);
+    p.needsUpdate = true; g.computeVertexNormals();
+    f.material = skin(first + i, kind); f.visible = b.visible = true;
   }
+}
+const roads = new Map();
+const roadFor = (r) => { const k = JSON.stringify(r); if (!roads.has(k)) roads.set(k, road(r)); return roads.get(k); };
+
+/* The gate: a large arch with a small door in it, which is what a wicket gate is. */
+const arch = (w, h, Kind = THREE.Shape) => { const p = new Kind(); p.moveTo(-w / 2, 0); p.lineTo(-w / 2, h - w / 2); p.absarc(0, h - w / 2, w / 2, Math.PI, 0, true); p.lineTo(w / 2, 0); p.closePath(); return p; };
+const solid = (shape, depth) => { const g = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: true, bevelSize: 0.012, bevelThickness: 0.012, bevelSegments: 3, curveSegments: 72 }); g.translate(0, 0, -depth / 2); return g; };
+const GATE = { w: 3.9, h: 4.15, t: 0.3, dw: 1.5, dh: 1.9 };
+const gate = new THREE.Group(), hinge = new THREE.Group();
+{
+  const { w, h, t, dw, dh } = GATE, frame = arch(w, h), panel = arch(w - 2 * t, h - t);
+  frame.holes.push(arch(w - 2 * t, h - t, THREE.Path)); panel.holes.push(arch(dw, dh, THREE.Path));
+  const lit = (color, glow) => new THREE.MeshLambertMaterial({ color, emissive: color, emissiveIntensity: glow });
+  const a = new THREE.Mesh(solid(frame, 0.5), lit(INK, 0.35)), b = new THREE.Mesh(solid(panel, 0.14), lit('#f6f6f5', 0.44)), d = new THREE.Mesh(solid(arch(dw - 0.05, dh - 0.03), 0.07), lit(BLUE, 0.4));
+  const knob = new THREE.Mesh(new THREE.SphereGeometry(0.05, 24, 16), lit('#ffffff', 0.4));
+  d.position.x = dw / 2; knob.position.set(dw - 0.22, dh * 0.45, 0.07); hinge.position.x = -dw / 2; hinge.add(d, knob);
+  gate.add(a, b, hinge);
+  gate.traverse((o) => { if (o.isMesh) o.castShadow = o.receiveShadow = true; });
+  gate.visible = false; scene.add(gate);
+}
+
+/* Stacks of paper, one sheet for every five milliseconds a page costs. */
+const TH = 0.0078, stacks = new THREE.Group(); scene.add(stacks);
+const random = (n) => { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
+function stackOf({ name, says, sheets }, k) {
+  const cv = Object.assign(document.createElement('canvas'), { width: 1024, height: 1280 }), c = cv.getContext('2d');
+  c.fillStyle = '#fafaf9'; c.fillRect(0, 0, 1024, 1280); c.fillStyle = INK; c.textAlign = 'center';
+  c.font = '650 400px Inter'; c.letterSpacing = '-22px'; const [n, unit] = says.split(' '); c.fillText(n, 501, 790);
+  c.font = '600 190px Inter'; c.letterSpacing = '-7px'; c.fillText(unit, 508, 1030);
+  c.fillStyle = SOFT; c.font = '600 130px Inter'; c.letterSpacing = '-5px'; c.fillText(name, 510, 290);
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 16;
+  const side = new THREE.MeshLambertMaterial({ color: '#f3f3f1', emissive: '#fff', emissiveIntensity: 0.2 }), top = new THREE.MeshLambertMaterial({ map: t, emissive: '#fff', emissiveMap: t, emissiveIntensity: 0.25 });
+  const m = new THREE.InstancedMesh(new THREE.BoxGeometry(1.12, TH * 0.72, 1.4), [side, side, top, side, side, side], sheets);
+  m.castShadow = m.receiveShadow = true; m.frustumCulled = false; m.userData.seed = k * 1000;
+  return m;
+}
+const built = new Map(), mat = new THREE.Matrix4(), turnQ = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), ONE = new THREE.Vector3(1, 1, 1), pos = new THREE.Vector3();
+function pile(list, t) {
+  list.forEach((s, k) => {
+    if (!built.has(s.name)) { built.set(s.name, stackOf(s, k)); stacks.add(built.get(s.name)); }
+    const m = built.get(s.name), seed = m.userData.seed;
+    let shown = 0;
+    for (let i = 0; i < s.sheets; i++) {
+      // Sheets fall one after another. The whole stack takes as long as the others.
+      const age = t - s.start - (i / s.sheets) * s.takes;
+      if (age < 0) break;
+      const f = Math.min(1, age / 0.26), drop = (1 - f * f) * 0.8;
+      turnQ.setFromAxisAngle(UP, s.turn + (random(seed + i) - 0.5) * 0.05 + (1 - f) * (random(seed + i + 0.5) - 0.5) * 0.9);
+      pos.set(s.at[0] + (random(seed + i + 0.2) - 0.5) * 0.03, i * TH + TH / 2 + drop, s.at[1] + (random(seed + i + 0.7) - 0.5) * 0.03);
+      m.setMatrixAt(shown++, mat.compose(pos, turnQ, ONE));
+    }
+    m.count = shown; m.visible = shown > 0; m.instanceMatrix.needsUpdate = true;
+  });
+}
+
+/** Puts everything where one moment of a shot wants it. */
+function place(s) {
+  used = 0;
+  for (const l of s.lines || (s.road ? [s] : [])) lay(l);
+  for (let i = used; i < pool.length; i++) pool[i][1].visible = pool[i][2].visible = false;
+  gate.visible = !!s.gate;
+  if (s.gate) { gate.position.set(s.gate.at[0], 0, s.gate.at[1]); gate.rotation.y = s.gate.turn; hinge.rotation.y = s.gate.open; }
+  stacks.visible = !!s.stacks;
+  if (s.stacks) pile(s.stacks, s.t);
 }
 
 // Adds pictures up in floating point, so sixty-four faint shadows become one soft one.
@@ -106,29 +186,45 @@ const show = new THREE.ShaderMaterial({ uniforms: { t: { value: null }, n: { val
 let one, sum;
 const halton = (i, b) => { let f = 1, r = 0; while (i > 0) { f /= b; r += f * (i % b); i = Math.floor(i / b); } return r; };
 
-window.render = async ({ width, height, samples = 96, road: r, head, first, count, lean = 0.05, eye, look, fov, gain = 1, key = [-3, 7, 6], soft = 0.35 }) => {
+const eye = new THREE.Vector3(), aim = new THREE.Vector3(), right = new THREE.Vector3(), above = new THREE.Vector3(), ahead = new THREE.Vector3();
+/** One picture. `steps` are moments while the shutter is open; without them everything stands still. */
+window.render = async (shot) => {
+  const steps = shot.steps || [shot], { width, height, samples = 96, gain = 1, key = [-3, 7, 6], soft = 0.35, shadow = 4096, edge = 1 } = steps[0];
+  sun.shadow.radius = edge;
+  if (sun.shadow.mapSize.x !== shadow) { sun.shadow.mapSize.set(shadow, shadow); sun.shadow.map?.dispose(); sun.shadow.map = null; }
   await document.fonts.load('600 40px Inter');
   if (!one || one.width !== width || one.height !== height) {
     renderer.setSize(width, height, false);
+    one?.dispose(); sum?.dispose();
     one = new THREE.WebGLRenderTarget(width, height, { type: THREE.HalfFloatType }); sum = new THREE.WebGLRenderTarget(width, height, { type: THREE.FloatType, depthBuffer: false });
   }
-  lay(road(r), head, first, count, lean);
-  camera.fov = fov; camera.aspect = width / height; camera.near = 0.1; camera.far = 100; camera.position.set(...eye); camera.lookAt(...look); camera.updateProjectionMatrix();
-  sun.target.position.set(...look); sun.target.updateMatrixWorld();
   renderer.autoClear = true; renderer.setClearColor('#fff', 1);
   renderer.setRenderTarget(sum); renderer.setClearColor('#000', 0); renderer.clear(); renderer.setClearColor('#fff', 1);
-  const k = new THREE.Vector3(...key).normalize(), d = new THREE.Vector3();
-  let total = 0;
-  for (let i = 1; i <= samples; i++) {
-    // Two thirds of the light comes from the whole sky, one third from a large window.
-    if (i % 3) { const z = Math.sqrt(halton(i, 2) * 0.96 + 0.04), a = 2 * Math.PI * halton(i, 3), q = Math.sqrt(1 - z * z); d.set(q * Math.cos(a), z, q * Math.sin(a)); }
-    else { d.copy(k).add(new THREE.Vector3(halton(i, 5) - 0.5, halton(i, 7) - 0.5, halton(i, 11) - 0.5).multiplyScalar(soft * 2)).normalize(); }
-    sun.position.copy(sun.target.position).addScaledVector(d, 25);
-    // Lambert divides by pi. An open floor should come out exactly white.
-    sun.intensity = Math.PI * 1.0 / Math.max(d.y, 0.2); total += Math.max(d.y, 0) / Math.max(d.y, 0.2);
-    camera.setViewOffset(width, height, halton(i, 2) - 0.5, halton(i, 3) - 0.5, width, height);
-    renderer.setRenderTarget(one); renderer.autoClear = true; renderer.render(scene, camera);
-    add.uniforms.t.value = one.texture; quad.material = add; renderer.setRenderTarget(sum); renderer.autoClear = false; renderer.render(stage, flat);
+  const k = new THREE.Vector3(...key).normalize(), d = new THREE.Vector3(), each = Math.round(samples / steps.length);
+  let total = 0, i = 0;
+  for (const s of steps) {
+    place(s);
+    eye.set(...s.eye); aim.set(...s.look);
+    camera.fov = s.fov; camera.aspect = width / height; camera.near = 0.1; camera.far = 100;
+    ahead.copy(aim).sub(eye); const far = s.focus ?? ahead.length(); ahead.normalize();
+    right.crossVectors(ahead, UP).normalize(); above.crossVectors(right, ahead);
+    sun.target.position.set(...(s.lit || s.look)); sun.target.updateMatrixWorld();
+    for (let q = 0; q < each; q++) {
+      i++;
+      // A real lens is wider than a point: what is not in focus gets soft.
+      camera.position.copy(eye);
+      if (s.lens) { const a = 2 * Math.PI * halton(i, 5), b = s.lens * Math.sqrt(halton(i, 7)); camera.position.addScaledVector(right, b * Math.cos(a)).addScaledVector(above, b * Math.sin(a)); }
+      camera.lookAt(eye.x + ahead.x * far, eye.y + ahead.y * far, eye.z + ahead.z * far); camera.updateProjectionMatrix();
+      // Two thirds of the light comes from the whole sky, one third from a large window.
+      if (i % 3) { const z = Math.sqrt(halton(i, 2) * 0.96 + 0.04), a = 2 * Math.PI * halton(i, 3), q = Math.sqrt(1 - z * z); d.set(q * Math.cos(a), z, q * Math.sin(a)); }
+      else { d.copy(k).add(new THREE.Vector3(halton(i, 5) - 0.5, halton(i, 7) - 0.5, halton(i, 11) - 0.5).multiplyScalar(soft * 2)).normalize(); }
+      sun.position.copy(sun.target.position).addScaledVector(d, 25);
+      // Lambert divides by pi. An open floor should come out exactly white.
+      sun.intensity = Math.PI * 1.0 / Math.max(d.y, 0.2); total += Math.max(d.y, 0) / Math.max(d.y, 0.2);
+      camera.setViewOffset(width, height, halton(i, 2) - 0.5, halton(i, 3) - 0.5, width, height);
+      renderer.setRenderTarget(one); renderer.autoClear = true; renderer.render(scene, camera);
+      add.uniforms.t.value = one.texture; quad.material = add; renderer.setRenderTarget(sum); renderer.autoClear = false; renderer.render(stage, flat);
+    }
   }
   camera.clearViewOffset();
   show.uniforms.t.value = sum.texture; show.uniforms.n.value = total; show.uniforms.gain.value = gain; quad.material = show;
