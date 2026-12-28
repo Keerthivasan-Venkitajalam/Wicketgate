@@ -1,29 +1,35 @@
 #!/usr/bin/env bash
-#
-# Build the Wicketgate WASM engine for every JavaScript runtime.
-#
-# Prerequisites (one time):
-#   rustup target add wasm32-unknown-unknown
-#   cargo install wasm-pack            # or grab a prebuilt binary from
-#                                      # https://github.com/rustwasm/wasm-pack/releases
-#
-# wasm-pack compiles this crate to wasm32, runs wasm-bindgen, and emits a ready-
-# to-publish package (JS glue + .d.ts + .wasm + package.json) into an out dir.
+# Compiles the engine and writes three packages: pkg/ (require, for Node), pkg-web/ (import, for
+# Deno, Bun and browsers) and pkg-bundler/ (webpack, Vite, Rollup). `build.sh node` writes only
+# the first. Needs Rust and wasm-bindgen; wasm-opt makes the result smaller if there is one.
 set -euo pipefail
 cd "$(dirname "$0")"
 
-# The build gate that needs nothing but the Rust toolchain + wasm target.
-# (wasm-pack does this too, but this line is what CI can always run.)
-cargo build --target wasm32-unknown-unknown --release
+want=$(sed -n '/^name = "wasm-bindgen"$/{n;s/version = "\(.*\)"/\1/p;}' Cargo.lock)
+bindgen=$(command -v wasm-bindgen || true)
+# wasm-pack, if it was ever used here, has left one behind.
+for kept in "$HOME"/.cache/.wasm-pack/wasm-bindgen-*/wasm-bindgen "$HOME"/AppData/Local/.wasm-pack/wasm-bindgen-*/wasm-bindgen.exe; do
+  if [ -z "$bindgen" ] && [ -x "$kept" ]; then bindgen=$kept; fi
+done
+if [ -z "$bindgen" ] || [ "$("$bindgen" --version)" != "wasm-bindgen $want" ]; then
+  echo "This needs wasm-bindgen $want: cargo install wasm-bindgen-cli --version $want" >&2
+  exit 1
+fi
 
-# Node (CommonJS, require()). This is what `npm test` loads.
-wasm-pack build --target nodejs --out-dir pkg
+rustup target add wasm32-unknown-unknown >/dev/null 2>&1 || true
+cargo build --release --locked --target wasm32-unknown-unknown
+built=target/wasm32-unknown-unknown/release/wicketgate_wasm.wasm
 
-# Deno / Bun / browser (ESM, `import ... from "./pkg-web/wicketgate_wasm.js"`).
-wasm-pack build --target web --out-dir pkg-web
-
-# Bundlers (webpack / Vite / Rollup) that understand WASM imports.
-wasm-pack build --target bundler --out-dir pkg-bundler
-
-echo
-echo "Built: pkg/ (nodejs), pkg-web/ (web/Deno/Bun), pkg-bundler/ (bundlers)."
+targets="nodejs:pkg web:pkg-web bundler:pkg-bundler"
+if [ "${1:-}" = node ]; then targets="nodejs:pkg"; fi
+for t in $targets; do
+  out=${t#*:}
+  rm -rf "$out"
+  "$bindgen" "$built" --target "${t%%:*}" --out-dir "$out"
+  if command -v wasm-opt >/dev/null; then
+    wasm-opt -Os --enable-bulk-memory --enable-nontrapping-float-to-int "$out/wicketgate_wasm_bg.wasm" -o "$out/wicketgate_wasm_bg.wasm"
+  fi
+done
+# Node would otherwise go by the package.json further up.
+echo '{ "type": "commonjs" }' > pkg/package.json
+ls -l pkg/*.wasm

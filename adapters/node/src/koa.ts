@@ -1,92 +1,33 @@
-/**
- * Koa adapter for {@link wicketgate}.
- *
- * Returns Koa middleware (`async (ctx, next)`) that wraps the framework-agnostic
- * core. When the core admits the request, it awaits `next()` so the rest of your
- * Koa stack runs; when the core gates a brand-new stranger under load, it sets
- * `ctx.status = 503`, the `Retry-After` header and the no-JavaScript waiting page
- * as the body, and does not call `next()`.
- *
- * ```ts
- * import Koa from 'koa';
- * import { koaWicketgate } from '@wicketgate/node/koa';
- *
- * const app = new Koa();
- * const gate = koaWicketgate({
- *   mode: 'protect',
- *   capacity: 8,
- *   secret: process.env.WICKET_SECRET,
- * });
- * app.use(gate);
- * // gate.stats() -> a live snapshot of what the gate has seen
- * ```
- *
- * It adds **no runtime dependency on Koa** — `ctx` is duck-typed to just the
- * surface this adapter touches, so the package builds and installs with zero
- * dependencies. (Koa is a peer you already have.)
- */
+/** Wicketgate for Koa. `app.use(koaWicketgate(options))`, before everything else. */
 
+import type { IncomingMessage, ServerResponse } from 'node:http';
 import { wicketgate } from './index.js';
-import type { WicketOptions, WicketRequest, WicketMiddleware } from './index.js';
-import { runGate } from './shared.js';
+import type { WicketMiddleware, WicketOptions } from './index.js';
 
-/** The bits of a Koa `ctx` this adapter touches. Koa's context satisfies it. */
+/** The part of a Koa context this needs, so that Koa does not have to be a dependency. */
 export interface KoaContextLike {
-  req: {
-    url?: string | undefined;
-    method?: string | undefined;
-    headers: Record<string, string | string[] | undefined>;
-  };
-  res: { on(event: string, listener: (...args: unknown[]) => void): unknown };
-  status: number;
-  body: unknown;
-  set(field: string, value: string | string[]): unknown;
+  req: IncomingMessage;
+  res: ServerResponse;
+  respond?: boolean;
 }
 
-export type KoaNext = () => Promise<unknown>;
+export type KoaWicketgate = ((ctx: KoaContextLike, next: () => Promise<unknown>) => Promise<void>) &
+  Pick<WicketMiddleware, 'stats' | 'setMode'>;
 
-/** Koa middleware with the core's inspection helpers attached. */
-export type KoaWicketgateMiddleware = ((
-  ctx: KoaContextLike,
-  next: KoaNext,
-) => Promise<void>) & {
-  stats: WicketMiddleware['stats'];
-  reset: WicketMiddleware['reset'];
-};
-
-export function koaWicketgate(options: WicketOptions = {}): KoaWicketgateMiddleware {
-  const gate: WicketMiddleware = wicketgate(options);
-
-  const middleware = async function wicketgateKoa(
-    ctx: KoaContextLike,
-    next: KoaNext,
-  ): Promise<void> {
-    const req: WicketRequest = {
-      url: ctx.req.url,
-      method: ctx.req.method,
-      headers: ctx.req.headers,
-    };
-
-    const outcome = runGate(gate, req, ctx.res);
-    if (outcome === null) {
-      // Admitted: run the rest of the Koa stack.
-      await next();
-      return;
-    }
-
-    // Gated: hand Koa the core's 503. Set the status (explicitly, so Koa does
-    // not reset it) and headers before the body, so our `Content-Type` stands.
-    ctx.status = outcome.statusCode;
-    for (const [name, value] of Object.entries(outcome.headers)) {
-      ctx.set(name, Array.isArray(value) ? value.map(String) : String(value));
-    }
-    ctx.body = outcome.body;
-  } as KoaWicketgateMiddleware;
-
-  middleware.stats = () => gate.stats();
-  middleware.reset = () => gate.reset();
-  return middleware;
+export function koaWicketgate(options: WicketOptions = {}): KoaWicketgate {
+  const gate = wicketgate(options);
+  const middleware = async (ctx: KoaContextLike, next: () => Promise<unknown>): Promise<void> => {
+    const goes = await new Promise<boolean>((resolve) => {
+      // The gate has answered, or the visitor has left the line.
+      ctx.res.once('close', () => resolve(false));
+      gate(ctx.req, ctx.res, () => resolve(true));
+      if (ctx.res.writableEnded) resolve(false);
+    });
+    if (goes) await next();
+    else ctx.respond = false;
+  };
+  return Object.assign(middleware, { stats: gate.stats, setMode: gate.setMode });
 }
 
 export default koaWicketgate;
-export type { WicketOptions, WicketStats, WicketMiddleware } from './index.js';
+export type { Stats, WicketOptions } from './index.js';

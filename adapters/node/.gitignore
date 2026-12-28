@@ -1,4 +1,6 @@
 node_modules/
 dist/
+# The engine, built from ../wasm
+engine/
 *.tsbuildinfo
 npm-debug.log*

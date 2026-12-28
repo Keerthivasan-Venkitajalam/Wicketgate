@@ -1,7 +1,7 @@
 {
   "name": "@wicketgate/node",
   "version": "0.1.0",
-  "description": "Cost-aware rate limiting for Node apps: a lightweight JavaScript sibling of the Wicketgate reverse proxy. Keeps a site usable under crawler load with no CAPTCHA, no client JavaScript, no account.",
+  "description": "Wicketgate inside a Node app: the proxy's engine as Express, Fastify, Koa or node:http middleware. Learns what each page costs, and lets people read on while crawlers wait.",
   "keywords": [
     "rate-limit",
     "rate-limiting",
@@ -49,15 +49,17 @@
   },
   "files": [
     "dist",
+    "engine",
     "README.md",
     "LICENSE"
   ],
   "engines": {
-    "node": ">=18"
+    "node": ">=18.3"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json",
-    "test": "node --import tsx --test \"test/*.test.ts\"",
+    "engine": "bash ../wasm/build.sh node && node -e \"fs.cpSync('../wasm/pkg', 'engine', { recursive: true })\"",
+    "build": "npm run engine && tsc -p tsconfig.json",
+    "test": "tsc -p tsconfig.json && node --import tsx --test \"test/*.test.ts\"",
     "prepublishOnly": "npm run build"
   },
   "repository": {
@@ -70,8 +72,12 @@
     "url": "https://github.com/Keerthivasan-Venkitajalam/Wicketgate/issues"
   },
   "devDependencies": {
+    "@types/express": "^5.0.6",
+    "@types/koa": "^3.0.6",
     "@types/node": "^22.10.2",
+    "express": "^5.3.0",
     "fastify": "^5.12.10",
+    "koa": "^3.3.1",
     "tsx": "^4.19.2",
     "typescript": "^5.7.2"
   }
