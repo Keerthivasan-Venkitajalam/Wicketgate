@@ -13,7 +13,7 @@ html{scroll-behavior:smooth;scroll-padding-top:68px;-webkit-text-size-adjust:100
 body{margin:0;background:#fff;color:var(--ink);font:400 17px/1.47 var(--text);letter-spacing:-.022em;-webkit-font-smoothing:antialiased;font-optical-sizing:auto}
 h1,h2,h3,p,ul,ol,dl,dd,figure,table{margin:0;padding:0}
 ul,ol{list-style:none}
-a{color:var(--link);text-decoration:none}a:hover{text-decoration:underline}
+a{color:var(--link);text-decoration:none}a:hover{text-decoration:underline}.note a,.lead a:not(.ref),.files a,.end a{text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:.18em}
 svg{fill:currentColor}
 .wrap{width:min(1120px,100% - 44px);margin-inline:auto}
 .sr,.skip:not(:focus){position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
@@ -23,9 +23,9 @@ h1{font-size:clamp(46px,8.1vw,104px);line-height:1.02;letter-spacing:-.045em;fon
 h2{font-size:clamp(38px,6vw,76px);line-height:1.05;letter-spacing:-.04em;font-weight:600;text-wrap:balance}
 h3{font-size:clamp(22px,2.3vw,28px);line-height:1.14;letter-spacing:-.024em;font-weight:600;text-wrap:balance}
 .lead{margin-top:20px;max-width:38em;font-size:clamp(19px,1.9vw,24px);line-height:1.38;letter-spacing:-.02em;color:var(--soft);text-wrap:pretty}
-.note{margin-top:22px;font-size:14px;line-height:1.43;letter-spacing:-.016em;color:var(--soft);max-width:52em}
+.note{margin-top:22px;font-size:14px;line-height:1.43;letter-spacing:-.016em;color:var(--soft);max-width:36em}
 .door{fill:var(--blue)}
-.ref{display:inline-block;margin-left:2px;font-size:.62em;vertical-align:super;line-height:0;padding:9px 4px}
+.ref{display:inline-block;margin-left:2px;font-size:max(.62em,11px);vertical-align:super;line-height:0;padding:9px 4px}
 
 .bar{position:sticky;top:0;z-index:10;background:rgb(255 255 255/.78);backdrop-filter:saturate(180%) blur(20px);-webkit-backdrop-filter:saturate(180%) blur(20px);border-bottom:1px solid rgb(0 0 0/.08)}
 .bar{transition:background .3s,color .3s}.bar.night{background:rgb(22 22 23/.8);border-color:rgb(255 255 255/.1)}.bar.night .brand,.bar.night .links a{color:#f5f5f7}
