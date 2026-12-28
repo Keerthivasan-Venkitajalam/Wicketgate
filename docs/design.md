@@ -4,6 +4,8 @@
 
 A crawler with a hundred thousand home addresses can look like a hundred thousand visitors. It cannot make a page cheaper to produce. So Wicketgate decides by cost first and trust second.
 
+The first four parts below are in [`wicketgate-core`](../wicketgate-core), which the proxy and the [adapters](../adapters) share. It reads no clock and opens no connection. The rest is in the proxy only.
+
 ## Cost (`cost.rs`)
 
 Addresses form a tree of path parts. Hashes, numbers and dates become `#`. When a folder has too many children to name, they fold into `*`. Query names count, values do not.
@@ -30,7 +32,7 @@ An earlier version put trust before cost. Crawlers that kept cookies then used u
 
 **Waiting counts.** The reserve shrinks to nothing over twelve seconds of being held. Without that, one visitor in the simulation was told "two more seconds" eight times in a row while others went past. A ticket is worth at most six seconds, for one page, so collecting tickets does not pay.
 
-## Line (`slots.rs`)
+## Line (`line.rs`)
 
 At most `capacity` requests are at the site at once. The rest wait in order of lane and cost for a short time. This keeps measurements honest: with two hundred requests at the site, everything looks slow.
 
@@ -39,6 +41,12 @@ If a visitor leaves, the connection to the site closes, and a site that notices 
 ## Cookie (`pass.rs`)
 
 A random number, a time and an HMAC-SHA-256 over both, the browser name and the /24 or /48 network. One pass therefore cannot be shared across a swarm. The server stores no sessions. The cookie is `HttpOnly` and `SameSite=Lax`, is removed before the request reaches your site, and is set only while the site is under pressure.
+
+## Outside the proxy (`door.rs`)
+
+The proxy has many threads and keeps its own waiting line around the shared engine (`src/slots.rs`). A Node process, a Python app and a Durable Object do one thing at a time, so for them `door.rs` puts the engine, the line, the cookies and the waiting page together: a request arrives, and the door says go, stand in line, or send this answer. The Node, WebAssembly and Cloudflare versions run it compiled to WebAssembly. The Python version is written by hand.
+
+What keeps them alike are [recordings](../wicketgate-core/vectors): requests and the exact decisions about them, which every version has to repeat to the last bit. Two were made with version 0.1.0, before the engine moved out of the proxy.
 
 ## Bots (`bots.rs`, `signature.rs`)
 
@@ -64,4 +72,6 @@ A short, deliberately incomplete list of structural signatures — path traversa
 - Costs are per kind of page. One enormous repository makes only its own pages dear if it is popular enough to be named separately.
 - A site whose slowness depends on something other than the page, such as a backup at night, looks expensive for a while.
 - Wicketgate is one process. Two of them do not share a budget.
-- The WAF's SQL and JNDI signatures are literal, decoded-once matches. A payload split across two requests, double-encoded, or built from pieces an application concatenates later is not caught.
+- The budget is a promise with a limit. The bucket can go into debt by its own size and no further, so part of what a page costs beyond about eleven seconds, at the default settings, can be forgiven.
+- Collectors never get pages that cost more than a fifth of the eight-second budget, about 2.2 seconds on a site with two workers, however quiet the site is.
+- The WAF looks for literal patterns, after decoding up to three times. A payload split across two requests, encoded more often than that, or put together by the application later is not caught.

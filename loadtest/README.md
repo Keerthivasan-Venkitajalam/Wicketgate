@@ -23,4 +23,19 @@ cargo run -p loadtest -- --help
 cargo run -p loadtest
 ```
 
+## Other versions of the gate
+
+`--gate` starts another program instead of the release binary. [`gates/`](gates) has a small app for each
+[adapter](../adapters). Build the adapter first. The Python ones need `uvicorn` or `waitress`.
+
+```sh
+cargo run -p loadtest -- --no-memory --gate "node loadtest/gates/node.mjs"
+cargo run -p loadtest -- --no-memory --gate "node loadtest/gates/cloudflare.mjs"
+cargo run -p loadtest -- --no-memory --gate "python loadtest/gates/asgi.py"
+cargo run -p loadtest -- --no-memory --gate "python loadtest/gates/wsgi.py"
+```
+
+The program is told `ORIGIN`, `PORT`, `MODE` and `CAPACITY` in its environment, should answer
+`/wicketgate-stats` with JSON, and stops when its input ends.
+
 Results are in [`docs/benchmarks`](../docs/benchmarks/).

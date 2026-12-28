@@ -1,9 +1,10 @@
 //! A black-box siege for Wicketgate.
 //!
-//! It starts a realistic origin, then the *actual release binary* in front of it, then throws a
-//! residential-proxy crawler swarm and a crowd of real browsers at it over real TCP — once with the
-//! gate observing (so it does nothing) and once protecting — and reports what the people saw, what
-//! the crawlers got, and how much memory the gate used under a flood of never-seen addresses.
+//! It starts a realistic origin, then the *actual release binary* in front of it (or, with `--gate`,
+//! an app with one of the other versions of the gate in it), then throws a residential-proxy crawler
+//! swarm and a crowd of real browsers at it over real TCP — once with the gate observing (so it does
+//! nothing) and once protecting — and reports what the people saw, what the crawlers got, and how much
+//! memory the gate used under a flood of never-seen addresses.
 
 mod origin;
 mod siege;
@@ -61,6 +62,11 @@ struct Cli {
     /// Path to the wicketgate release binary. Defaults to target/release/wicketgate[.exe].
     #[arg(long)]
     binary: Option<PathBuf>,
+    /// Start this instead of the binary, such as "node loadtest/gates/node.mjs". It is told ORIGIN,
+    /// PORT, MODE and CAPACITY in its environment, and to stop by the end of its input. Its memory
+    /// is not measured, because it would be that of a whole app.
+    #[arg(long)]
+    gate: Option<String>,
     /// Skip the memory phase (which floods unique addresses and watches the gate's RSS).
     #[arg(long, default_value_t = false)]
     no_memory: bool,
@@ -76,9 +82,14 @@ struct Cli {
 async fn main() -> Result<(), String> {
     let cli = Cli::parse();
     let capacity = cli.capacity.unwrap_or(cli.workers as f64);
-    let binary = cli.binary.clone().unwrap_or_else(default_binary);
-    if !binary.exists() {
-        return Err(format!("no wicketgate binary at {} — run: cargo build --release", binary.display()));
+    let gate = match &cli.gate {
+        Some(command) => Program::Other(command.clone()),
+        None => Program::Binary(cli.binary.clone().unwrap_or_else(default_binary)),
+    };
+    if let Program::Binary(b) = &gate
+        && !b.exists()
+    {
+        return Err(format!("no wicketgate binary at {} — run: cargo build --release", b.display()));
     }
     let out = cli.out.clone().unwrap_or_else(|| PathBuf::from("loadtest/results/siege.json"));
     // Settings and logs of this run, apart from those of any other run going on.
@@ -102,22 +113,22 @@ async fn main() -> Result<(), String> {
     };
 
     println!("wicketgate siege");
-    println!("  binary    {}", binary.display());
+    println!("  gate      {gate}");
     println!("  origin    {origin_url}  ({} workers)", cli.workers);
     println!("  load      {} people, {:.0} heavy crawler req/s (new address each), 1 in {} patient", cli.people, cli.swarm_per_s, cli.patient_one_in);
-    println!("  gate      capacity {capacity}, {} s per phase after {} s warm-up\n", cli.seconds, cli.warmup_s);
+    println!("  settings  capacity {capacity}, {} s per phase after {} s warm-up\n", cli.seconds, cli.warmup_s);
 
     let mut phases = Vec::new();
     for mode in ["observe", "protect"] {
         println!("── {mode} ──");
-        let phase = run_phase(&binary, &results_dir, &origin_url, mode, capacity, &origin_busy, load, cli.warmup_s, cli.seed).await?;
+        let phase = run_phase(&gate, &results_dir, &origin_url, mode, capacity, &origin_busy, load, cli.warmup_s, cli.seed).await?;
         println!("{}\n", summarise(&phase));
         phases.push(phase);
     }
 
-    let memory = if !cli.no_memory {
+    let memory = if !cli.no_memory && matches!(gate, Program::Binary(_)) {
         println!("── memory (protect, flood of unique addresses) ──");
-        let m = run_memory(&binary, &results_dir, &origin_url, capacity, cli.mem_seconds).await?;
+        let m = run_memory(&gate, &results_dir, &origin_url, capacity, cli.mem_seconds).await?;
         println!(
             "  {} requests answered and {} failed, from {} addresses. RSS {:.1} MB → {:.1} MB (peak {:.1} MB).\n",
             m.answered,
@@ -136,6 +147,7 @@ async fn main() -> Result<(), String> {
 
     let results = Results {
         version: env!("CARGO_PKG_VERSION"),
+        gate: gate.to_string(),
         workers: cli.workers,
         capacity,
         seconds: cli.seconds,
@@ -156,6 +168,7 @@ async fn main() -> Result<(), String> {
 #[derive(Serialize)]
 struct Results {
     version: &'static str,
+    gate: String,
     workers: usize,
     capacity: f64,
     seconds: u64,
@@ -172,8 +185,10 @@ struct Phase {
     mode: String,
     client: Client,
     origin_busy_pct: f64,
-    rss_peak_kb: u64,
-    rss_mean_kb: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    rss_peak_kb: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    rss_mean_kb: Option<u64>,
     gate: serde_json::Value,
 }
 
@@ -189,7 +204,7 @@ struct Memory {
 
 #[allow(clippy::too_many_arguments)]
 async fn run_phase(
-    binary: &Path,
+    program: &Program,
     dir: &Path,
     origin_url: &str,
     mode: &str,
@@ -202,7 +217,7 @@ async fn run_phase(
     let listen = free_port().await?;
     let dash = free_port().await?;
     let cfg = write_config(dir, mode)?;
-    let running = spawn_gate(binary, &cfg, origin_url, listen, dash, mode, capacity, dir)?;
+    let running = spawn_gate(program, &cfg, origin_url, listen, dash, mode, capacity, dir)?;
     wait_ready(listen).await?;
     let at: SocketAddr = ([127, 0, 0, 1], listen).into();
 
@@ -226,21 +241,27 @@ async fn run_phase(
     let busy = origin_busy.load(Ordering::Relaxed) - before;
     let origin_busy_pct = 100.0 * busy as f64 / (load.seconds as f64 * 1000.0 * load_workers(capacity));
 
-    let gate = scrape_metrics(dash).await.unwrap_or(serde_json::Value::Null);
+    let gate = match program {
+        Program::Binary(_) => scrape_metrics(dash).await,
+        Program::Other(_) => http_get(listen, "/wicketgate-stats").await.and_then(|s| serde_json::from_str(&s).ok()),
+    };
+    let gate = gate.unwrap_or(serde_json::Value::Null);
 
     sampling.store(false, Ordering::Relaxed);
     let _ = sampler.await;
-    let (rss_peak_kb, rss_mean_kb) = peak_mean(&rss.lock().unwrap());
+    let (peak, mean) = peak_mean(&rss.lock().unwrap());
+    let own = matches!(program, Program::Binary(_));
+    let (rss_peak_kb, rss_mean_kb) = (own.then_some(peak), own.then_some(mean));
 
     drop(running);
     Ok(Phase { mode: mode.to_string(), client, origin_busy_pct, rss_peak_kb, rss_mean_kb, gate })
 }
 
-async fn run_memory(binary: &Path, dir: &Path, origin_url: &str, capacity: f64, seconds: u64) -> Result<Memory, String> {
+async fn run_memory(program: &Program, dir: &Path, origin_url: &str, capacity: f64, seconds: u64) -> Result<Memory, String> {
     let listen = free_port().await?;
     let dash = free_port().await?;
     let cfg = write_config(dir, "protect")?;
-    let running = spawn_gate(binary, &cfg, origin_url, listen, dash, "protect", capacity, dir)?;
+    let running = spawn_gate(program, &cfg, origin_url, listen, dash, "protect", capacity, dir)?;
     wait_ready(listen).await?;
     let at: SocketAddr = ([127, 0, 0, 1], listen).into();
     tokio::time::sleep(Duration::from_secs(1)).await;
@@ -263,11 +284,36 @@ async fn run_memory(binary: &Path, dir: &Path, origin_url: &str, capacity: f64, 
     Ok(Memory { answered, failed, addresses, rss_start_kb, rss_peak_kb: rss_peak_kb.max(rss_start_kb).max(rss_end_kb), rss_end_kb })
 }
 
+/// What stands in front of the origin.
+enum Program {
+    Binary(PathBuf),
+    Other(String),
+}
+
+impl std::fmt::Display for Program {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        match self {
+            Self::Binary(path) => f.write_str(&path.file_name().unwrap_or_default().to_string_lossy()),
+            // Without the folders it happens to be in.
+            Self::Other(command) => f.write_str(command.rsplit(['/', '\\']).next().unwrap_or(command)),
+        }
+    }
+}
+
 /// The gate's own process. It ends with this value, also when something else goes wrong.
 struct Gate(Child);
 
 impl Drop for Gate {
     fn drop(&mut self) {
+        // Programs with children of their own need a moment to stop them.
+        if self.0.stdin.take().is_some() {
+            for _ in 0..50 {
+                if let Ok(Some(_)) = self.0.try_wait() {
+                    return;
+                }
+                std::thread::sleep(Duration::from_millis(100));
+            }
+        }
         let _ = self.0.kill();
         let _ = self.0.wait();
     }
@@ -291,9 +337,24 @@ fn write_config(dir: &Path, mode: &str) -> Result<PathBuf, String> {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn spawn_gate(binary: &Path, cfg: &Path, origin_url: &str, listen: u16, dash: u16, mode: &str, capacity: f64, dir: &Path) -> Result<Gate, String> {
+fn spawn_gate(program: &Program, cfg: &Path, origin_url: &str, listen: u16, dash: u16, mode: &str, capacity: f64, dir: &Path) -> Result<Gate, String> {
     let log = std::fs::File::create(dir.join(format!("gate-{mode}.log"))).map_err(|e| e.to_string())?;
     let err = log.try_clone().map_err(|e| e.to_string())?;
+    let binary = match program {
+        Program::Binary(binary) => binary,
+        Program::Other(command) => {
+            let mut words = command.split_whitespace();
+            return Command::new(words.next().ok_or("--gate is empty")?)
+                .args(words)
+                .envs([("ORIGIN", origin_url), ("PORT", &listen.to_string()), ("MODE", mode), ("CAPACITY", &capacity.to_string())])
+                .stdin(Stdio::piped())
+                .stdout(Stdio::from(log))
+                .stderr(Stdio::from(err))
+                .spawn()
+                .map(Gate)
+                .map_err(|e| format!("cannot start {command}: {e}"));
+        }
+    };
     Command::new(binary)
         .args([
             "run",
@@ -324,7 +385,7 @@ async fn free_port() -> Result<u16, String> {
 }
 
 async fn wait_ready(port: u16) -> Result<(), String> {
-    for _ in 0..100 {
+    for _ in 0..300 {
         if TcpStream::connect(("127.0.0.1", port)).await.is_ok() {
             tokio::time::sleep(Duration::from_millis(150)).await;
             return Ok(());
@@ -435,10 +496,14 @@ fn ms(x: f64) -> String {
     }
 }
 
+fn mb(kb: Option<u64>) -> String {
+    kb.map_or("—".into(), |kb| format!("{:.1} MB", kb as f64 / 1024.0))
+}
+
 fn summarise(p: &Phase) -> String {
     let c = &p.client;
     format!(
-        "  people: {} pages, {:.0}% gave up, page time p50 {} / p95 {} / p99 {}\n  crawlers: {} of {} got a page ({:.0}%)\n  origin kept {:.0}% busy, gate RSS peak {:.1} MB",
+        "  people: {} pages, {:.0}% gave up, page time p50 {} / p95 {} / p99 {}\n  crawlers: {} of {} got a page ({:.0}%)\n  origin kept {:.0}% busy, gate RSS peak {}",
         c.pages,
         c.gave_up_pct,
         ms(c.p50_ms),
@@ -448,7 +513,7 @@ fn summarise(p: &Phase) -> String {
         c.bot_asked,
         c.bot_got_pct,
         p.origin_busy_pct,
-        p.rss_peak_kb as f64 / 1024.0,
+        mb(p.rss_peak_kb),
     )
 }
 
@@ -465,5 +530,5 @@ fn print_table(r: &Results) {
     row("people: gave up", format!("{:.0}%", obs.client.gave_up_pct), format!("{:.0}%", pro.client.gave_up_pct));
     row("crawlers: got a page", format!("{:.0}%", obs.client.bot_got_pct), format!("{:.0}%", pro.client.bot_got_pct));
     row("origin kept busy", format!("{:.0}%", obs.origin_busy_pct), format!("{:.0}%", pro.origin_busy_pct));
-    row("gate RSS peak", format!("{:.1} MB", obs.rss_peak_kb as f64 / 1024.0), format!("{:.1} MB", pro.rss_peak_kb as f64 / 1024.0));
+    row("gate RSS peak", mb(obs.rss_peak_kb), mb(pro.rss_peak_kb));
 }
