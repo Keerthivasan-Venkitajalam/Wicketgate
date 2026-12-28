@@ -35,6 +35,57 @@ jobs:
       - name: Unit tests, black-box proxy tests, the crawler siege, Courier's own real git push
         run: cargo build --locked --workspace && cargo test --locked --workspace
 
+  python-adapter:
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.8", "3.14"]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: ${{ matrix.python }}
+      - name: The same decisions as the engine, to the last bit
+        run: pip install -e . pytest && pytest -q
+        working-directory: adapters/python
+
+  web-adapters:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - name: The tools that turn the engine into WebAssembly, in the versions the lock files name
+        run: |
+          rustup toolchain install stable --profile minimal --target wasm32-unknown-unknown && rustup default stable
+          of() { sed -n "/^name = \"$1\"\$/{n;s/version = \"\(.*\)\"/\1/p;}" "$2"; }
+          cargo install --locked wasm-bindgen-cli --version "$(of wasm-bindgen adapters/wasm/Cargo.lock)"
+          cargo install --locked worker-build --version "$(of worker adapters/cloudflare/Cargo.lock)"
+      - name: The engine of the website's simulation
+        run: cargo test --locked
+        working-directory: site/engine
+      - name: The WebAssembly package
+        run: bash build.sh node && npm test
+        working-directory: adapters/wasm
+      - name: The Node package
+        run: npm ci && npm run build && npm test
+        working-directory: adapters/node
+      - name: The Cloudflare Worker, in the runtime Cloudflare uses
+        run: npm ci && npm run build && npm test
+        working-directory: adapters/cloudflare
+
   oldest-rust:
     runs-on: ubuntu-24.04
     steps:
