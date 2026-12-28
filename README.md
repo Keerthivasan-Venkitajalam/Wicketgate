@@ -206,8 +206,9 @@ Most of this page is about the proxy. These are the other parts:
 | [`shields`](shields/) | Four experiments that make shipped apps harder to take apart: Electron, native, Android and Flutter. They have nothing to do with the proxy, and they [only slow people down](shields/README.md#the-one-ceiling-all-four-share) |
 
 The adapters decide as the proxy does, and recordings of its decisions keep them to it. They have no bot
-checks, decoys, cache, WAF or dashboard. None of them is on npm or PyPI yet. The
-[benchmarks](docs/benchmarks/#the-adapters) show how they do under the same simulated crowds.
+checks, decoys, cache, WAF or dashboard. None of them is on npm or PyPI yet. Under the
+same simulated flood, people opened 51 to 58 pages with each version of the gate, the proxy included, and at
+most 8 without ([benchmarks](docs/benchmarks/#the-adapters)).
 
 ## Roadmap
 

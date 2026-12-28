@@ -107,6 +107,56 @@ siege than the ones above, with a different crowd each time. The files are in [`
 | A typical page | 9.9 to 10.0 s | under 0.5 s in 13 of 16, then 0.9, 1.2 and 2.5 s |
 | Pages people opened | 23 to 24 | 59 to 100 |
 
+## The adapters
+
+The [Node](../../adapters/node), [Python](../../adapters/python) and [Cloudflare](../../adapters/cloudflare)
+versions run the same engine inside other programs. Here each of them faces the first two scenarios,
+in a small app ([`loadtest/gates`](../../loadtest/gates)) that fetches every page from the simulated
+site. The proxy ran again beside them, so compare them with its row here and not with the tables
+above.
+
+**Overload**
+
+| | Pages opened, without | with | Given up on, without | with | Median page, with | 95th percentile, with | Crawler pages, with | Site busy, with |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| The proxy | 40 (39–40) | **117** (111–125) | 0 % (0–2) | 2 % (0–2) | 0.6 s (0.4–0.8) | 10.4 s (10.4–12.4) | 144 (143–156) | 74 % |
+| Node | 40 | **114** (103–122) | 0 % | 0 % (0–2) | 0.8 s (0.5–1.1) | 11.4 s (11.4–11.8) | 151 (151–154) | 75 % |
+| Python, ASGI | 40 (39–40) | **118** (89–125) | 0 % | 2 % (0–4) | 0.3 s (0.2–1.4) | 10.1 s (10.1–11.4) | 147 (147–160) | 74 % |
+| Python, WSGI | 4 (2–4) | **95** (84–103) | 83 % (83–93) | 1 % (1–4) | 1.5 s (0.7–1.5) | 11.4 s (10.9–12.0) | 153 (142–155) | 74 % |
+| Cloudflare Worker | 4 (2–4) | **124** (84–141) | 87 % (87–93) | 1 % (0–7) | 0.4 s (0.4–0.9) | 10.4 s (8.4–11.4) | 144 (144–150) | 74 % |
+
+**Flood**
+
+| | Pages opened, without | with | Given up on, without | with | Median page, with | 95th percentile, with | Crawler pages, with | Site busy, with |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| The proxy | 8 (6–8) | **51** (44–67) | 77 % (73–83) | 11 % (6–21) | 4.1 s (2.0–7.0) | 12.2 s (11.1–12.4) | 162 (160–166) | 76 % |
+| Node | 4 (2–5) | **58** (50–61) | 93 % (91–96) | 11 % (8–17) | 1.8 s (1.0–2.9) | 12.1 s (11.2–13.1) | 174 (171–179) | 75 % |
+| Python, ASGI | 2 (1–2) | **52** (51–53) | 96 % (96–98) | 15 % (15–19) | 1.1 s (1.0–2.3) | 12.6 s (12.1–13.4) | 163 (154–182) | 75 % |
+| Python, WSGI | 0 | **54** (52–55) | 100 % | 14 % (13–19) | 1.6 s (1.6–3.1) | 12.1 s (12.1–13.1) | 144 (139–154) | 74 % |
+| Cloudflare Worker | 0 | **56** (38–58) | 100 % | 11 % (8–24) | 4.2 s (2.4–4.9) | 13.5 s (12.7–13.8) | 147 (135–148) | 71 % |
+
+Middle of three runs, with the lowest and highest in brackets. "Without" is the same app with the gate
+observing. The raw files are in [`adapters/`](adapters/).
+
+- **They do about what the proxy does.** Between most rows the difference is no larger than between
+  three runs of the same program. The exception is WSGI under Overload, where people opened fewer pages
+  than with the proxy in every run.
+- **The Cloudflare row was not measured on Cloudflare.** It is the Worker in `workerd` 1.20261223, the
+  program Cloudflare runs Workers in, on the same laptop as everything else. The way between a visitor,
+  the Worker, the object that decides and your site is missing from these times.
+- **WSGI, and `workerd` on Windows, do not notice visitors who leave,** so the site goes on working for
+  them. That is why these two are so much worse without the gate.
+- The Python WSGI app ran on waitress with 64 threads, the ASGI app on uvicorn, Node was version 22 and
+  Python 3.12.
+- The computer was not idle: other programs built and tested software at the same time. The processor was
+  about 20 % busy most of the time and 60 % at most. Every gate ran its three crowds side by side, one gate after
+  the other.
+- Earlier runs were thrown away, because the load test itself had spoiled some of them. It left so many
+  closed connections behind that Windows stopped every program for up to four seconds, and the second
+  half of a run could begin while the site was still busy with the first. Both are fixed in `loadtest`,
+  and then everything in this section was run again. In the proxy's flood without the gate, pauses of up
+  to 0.7 seconds remained.
+
 ## What the results show
 
 - People open two and a half to five times as many pages with the gate on in the first three scenarios.
@@ -116,6 +166,7 @@ siege than the ones above, with a different crowd each time. The files are in [`
   has to wait while the site is busy.
 - **Crawlers that wait still get in.** They wait like people do, so the gate treats them the same. In
   the flood they got three times as many pages with the gate on.
+- The adapters do about as well as the proxy.
 - This is a simulation on one laptop. It says nothing certain about a real public site.
 
 ## Reproduce
@@ -127,5 +178,8 @@ cargo run -p loadtest -- --seconds 60 --warmup-s 10 --seed 7 --no-memory --swarm
 cargo run -p loadtest -- --seconds 60 --warmup-s 10 --seed 7 --no-memory --swarm 80 --people 24 --workers 6 --out bigsite-7.json
 cargo run -p loadtest -- --seconds 5 --warmup-s 1 --swarm 1 --people 1 --mem-seconds 120 --out memory.json
 ```
+
+For an adapter, build it and add `--gate "node loadtest/gates/node.mjs"`, `cloudflare.mjs`, `"python
+loadtest/gates/asgi.py"` or `wsgi.py`, as [`loadtest`](../../loadtest/) explains.
 
 The other seeds are 11 and 23. Add `--patient-one-in 1` to make every crawler wait (`patient-*.json`).

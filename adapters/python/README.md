@@ -66,8 +66,9 @@ seconds and then continues by itself. It needs no JavaScript. Scripts and other 
   middleware under the same simulated crowds as the proxy.
 - **WSGI needs threads to spare.** A request that stands in line keeps its thread. Give the server
   many more threads than `capacity`, or the line fills it up and even light pages have to wait.
-- **WSGI does not say when a visitor leaves**, so the app finishes pages nobody will see. ASGI does,
-  and whoever leaves the line is never handed to the app.
+- **WSGI does not say when a visitor leaves**, so the app finishes pages nobody will see. In the
+  benchmarks it was the only version that fell behind the proxy, in one of two scenarios. ASGI does say
+  so, and whoever leaves the line is never handed to the app.
 - **One process, one budget.** With several processes, each one counts for itself and only sees its
   own part of the load. Divide `capacity` between them, and give them the same `secret`.
 - **It starts from nothing.** Costs are learned again after every restart.

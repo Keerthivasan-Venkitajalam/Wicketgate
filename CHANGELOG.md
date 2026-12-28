@@ -10,7 +10,7 @@
 - **Changed in the adapters:** the options are now those of the proxy (`capacity`, `mode`, `secret`, `target`, `strangers`, `open` and so on), they start by observing, and requests can stand in line. The options and classes of 0.1.0 are gone. Their READMEs list the new ones
 - The Cloudflare Worker no longer has `GATE_SHARD`: several objects would each have handed out the whole budget. Without `WICKET_SECRET` it signs with a random key instead of a public one
 - The adapters measured under the same simulated crowds as the proxy: [results](docs/benchmarks/#the-adapters)
-- `loadtest --gate` puts another program in front of the simulated site
+- `loadtest --gate` puts another program in front of the simulated site. The two halves of a run no longer share a site, and connections are reset so that they do not pile up and stall Windows
 - Tests that throw random crowds at the engine and check what it promises, and two limits of the budget that they brought to light, now in [docs/design.md](docs/design.md#known-weaknesses)
 - Corrected: earlier documentation said that the adapters ran the proxy's own engine, and that the Node package can be installed from npm. The first was not true until now, the second is not true yet
 
