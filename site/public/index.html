@@ -57,15 +57,6 @@
     </div>
   </section>
 
-  <section class="say wrap">
-    <p class="lit" id="lit">The crawlers that hurt come from home connections. A new address every time. An ordinary browser name. A limit per address never trips, because each address shows up once or twice and is gone.</p>
-    <dl class="facts">
-      <div><dt>745,104</dt><dd>requests in 24 hours, to one small Forgejo mirror.<a class="ref" href="#s1" aria-label="Source 1">1</a></dd></div>
-      <div><dt>2%</dt><dd>of traffic is legitimate, by the estimate of the person who runs git.kernel.org.<a class="ref" href="#s2" aria-label="Source 2">2</a></dd></div>
-      <div><dt>39 of 43</dt><dd>libraries, archives and museums in a survey saw their traffic rise.<a class="ref" href="#s3" aria-label="Source 3">3</a></dd></div>
-    </dl>
-  </section>
-
   <section class="movie" id="film">
     <div class="wrap">
       <div>
@@ -78,9 +69,18 @@
           <source src="media/film.mp4" type="video/mp4">
           <track kind="captions" src="media/film.vtt" srclang="en" label="English">
         </video>
-        <button type="button" hidden aria-label="Play the film"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.2v13.6a.8.8 0 0 0 1.2.7l11-6.8a.8.8 0 0 0 0-1.4l-11-6.8a.8.8 0 0 0-1.2.7z" fill="currentColor"/></svg></button>
+        <button type="button" hidden ><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.2v13.6a.8.8 0 0 0 1.2.7l11-6.8a.8.8 0 0 0 0-1.4l-11-6.8a.8.8 0 0 0-1.2.7z" fill="currentColor"/></svg><span>Play with sound</span></button>
       </figure>
     </div>
+  </section>
+
+  <section class="say wrap">
+    <p class="lit" id="lit">The crawlers that hurt come from home connections. A new address every time. An ordinary browser name. A limit per address never trips, because each address shows up once or twice and is gone.</p>
+    <dl class="facts">
+      <div><dt>745,104</dt><dd>requests in 24 hours, to one small Forgejo mirror.<a class="ref" href="#s1" aria-label="Source 1">1</a></dd></div>
+      <div><dt>2%</dt><dd>of traffic is legitimate, by the estimate of the person who runs git.kernel.org.<a class="ref" href="#s2" aria-label="Source 2">2</a></dd></div>
+      <div><dt>39 of 43</dt><dd>libraries, archives and museums in a survey saw their traffic rise.<a class="ref" href="#s3" aria-label="Source 3">3</a></dd></div>
+    </dl>
   </section>
 
   <section class="see" id="see">
@@ -178,7 +178,7 @@
       <div class="receipts">
         <article><h3>19 MB</h3><p>of memory at most, after answering requests from 139,081 different addresses in two minutes. Another 889 requests failed. One run.</p><a class="more" href="https://github.com/Keerthivasan-Venkitajalam/Wicketgate/blob/main/docs/benchmarks/memory.json">The raw file</a></article>
         <article><h3>Three systems</h3><p>Every change is built and tested on Linux, macOS and Windows, with a crawler siege as one of the tests.</p><a class="more" href="https://github.com/Keerthivasan-Venkitajalam/Wicketgate/actions/workflows/ci.yml?query=branch%3Amain">The latest runs</a></article>
-        <article><h3>Signed builds</h3><p>Each download carries a record of the exact commit and workflow it was built from, and you can check it yourself.</p><div class="code"><code>gh attestation verify wicketgate-0.1.0-*.tar.gz -R Keerthivasan-Venkitajalam/Wicketgate</code></div></article>
+        <article><h3>Signed builds</h3><p>Each download carries a record of the exact commit and workflow it was built from, and you can check it yourself.</p><div class="code"><code>gh attestation verify wicketgate-0.2.0-*.tar.gz -R Keerthivasan-Venkitajalam/Wicketgate</code></div></article>
         <article><h3>Your turn</h3><p>Run the same siege on your own machine. This is the first test above, exactly as it was run.</p><div class="code"><code>cargo run -p loadtest -- --seconds 60 --warmup-s 10 --seed 7 --no-memory --swarm 20 --people 10 --workers 2</code></div></article>
       </div>
     </div>
@@ -210,10 +210,10 @@
       <h2>Start by only watching.</h2>
       <p class="lead">It lets everything through at first, and shows you who would have waited. Turn it on when you like what you see.</p>
       <div class="downloads">
-        <a href="https://github.com/Keerthivasan-Venkitajalam/Wicketgate/releases/download/v0.1.0/wicketgate-0.1.0-x86_64-unknown-linux-gnu.tar.gz"><svg aria-hidden="true"><use href="#linux"/></svg><b>Linux</b><span>Intel and AMD</span></a>
-        <a href="https://github.com/Keerthivasan-Venkitajalam/Wicketgate/releases/download/v0.1.0/wicketgate-0.1.0-aarch64-unknown-linux-gnu.tar.gz"><svg aria-hidden="true"><use href="#linux"/></svg><b>Linux</b><span>ARM</span></a>
-        <a href="https://github.com/Keerthivasan-Venkitajalam/Wicketgate/releases/download/v0.1.0/wicketgate-0.1.0-aarch64-apple-darwin.tar.gz"><svg aria-hidden="true"><use href="#apple"/></svg><b>Mac</b><span>Apple silicon</span></a>
-        <a href="https://github.com/Keerthivasan-Venkitajalam/Wicketgate/releases/download/v0.1.0/wicketgate-0.1.0-x86_64-pc-windows-msvc.zip"><svg aria-hidden="true"><use href="#windows"/></svg><b>Windows</b><span>Intel and AMD</span></a>
+        <a href="https://github.com/Keerthivasan-Venkitajalam/Wicketgate/releases/download/v0.2.0/wicketgate-0.2.0-x86_64-unknown-linux-gnu.tar.gz"><svg aria-hidden="true"><use href="#linux"/></svg><b>Linux</b><span>Intel and AMD</span></a>
+        <a href="https://github.com/Keerthivasan-Venkitajalam/Wicketgate/releases/download/v0.2.0/wicketgate-0.2.0-aarch64-unknown-linux-gnu.tar.gz"><svg aria-hidden="true"><use href="#linux"/></svg><b>Linux</b><span>ARM</span></a>
+        <a href="https://github.com/Keerthivasan-Venkitajalam/Wicketgate/releases/download/v0.2.0/wicketgate-0.2.0-aarch64-apple-darwin.tar.gz"><svg aria-hidden="true"><use href="#apple"/></svg><b>Mac</b><span>Apple silicon</span></a>
+        <a href="https://github.com/Keerthivasan-Venkitajalam/Wicketgate/releases/download/v0.2.0/wicketgate-0.2.0-x86_64-pc-windows-msvc.zip"><svg aria-hidden="true"><use href="#windows"/></svg><b>Windows</b><span>Intel and AMD</span></a>
         <a href="https://github.com/Keerthivasan-Venkitajalam/Wicketgate/pkgs/container/wicketgate"><svg aria-hidden="true"><use href="#docker"/></svg><b>Container</b><span>ghcr.io</span></a>
       </div>
       <ol class="setup">

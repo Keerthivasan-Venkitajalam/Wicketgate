@@ -34,13 +34,18 @@ all('h2,.lead,.tile,.steps>li,.receipts article,.walls li,.facts>div,.setup li,.
   addEventListener('resize', draw);
 }
 
-/* The film: one button on the picture until it plays, then the browser's own controls. */
+/* The film runs silently while it is in view. The button starts it from the beginning, with sound. */
 {
   const reel = document.getElementById('reel'), film = reel.querySelector('video'), play = reel.querySelector('button');
+  let asked = false;
   film.controls = false; play.hidden = false;
-  const start = () => { play.hidden = true; film.controls = true; film.play(); film.focus(); };
+  const start = () => { asked = true; play.hidden = true; film.loop = false; film.muted = false; film.controls = true; film.currentTime = 0; film.play(); film.focus(); };
   play.addEventListener('click', start);
-  film.addEventListener('click', () => { if (!play.hidden) start(); });
+  film.addEventListener('click', () => { if (!asked) start(); });
+  if (!still.matches && !navigator.connection?.saveData) {
+    film.muted = true; film.loop = true;
+    new IntersectionObserver(([e]) => { if (asked) return; if (e.isIntersecting) film.play().catch(() => {}); else film.pause(); }, { threshold: 0.4 }).observe(film);
+  }
 }
 
 /* The bar goes dark while it is over the dark section. */

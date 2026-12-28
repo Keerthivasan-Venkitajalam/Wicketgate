@@ -56,10 +56,10 @@ h3{font-size:clamp(22px,2.3vw,28px);line-height:1.14;letter-spacing:-.024em;font
 .facts dt{font-size:clamp(40px,5.2vw,64px);font-weight:600;letter-spacing:-.045em;line-height:1}
 .facts dd{margin-top:12px;color:var(--soft);max-width:18em;text-wrap:pretty}
 
-.movie{padding-bottom:var(--gap);scroll-margin-top:112px}.movie>.wrap{display:grid;grid-template-columns:1fr min(440px,44%);gap:clamp(36px,7vw,110px);align-items:center}.movie h2{max-width:8em}
-.reel{position:relative;aspect-ratio:4/5;border-radius:28px;overflow:hidden;background:#fff;box-shadow:0 0 0 1px #00000010,0 26px 80px #00000021}.reel video{display:block;width:100%;height:100%}
-.reel button{position:absolute;right:22px;bottom:22px;width:76px;height:76px;border:0;border-radius:50%;background:var(--blue);color:#fff;cursor:pointer;display:grid;place-items:center;box-shadow:0 8px 26px #0000003d;transition:transform .3s cubic-bezier(.2,.6,.2,1)}.reel button[hidden]{display:none}.reel button:hover{transform:scale(1.07)}.reel svg{width:34px;height:34px}
-@media(max-width:760px){.movie>.wrap{grid-template-columns:1fr}}
+.movie{padding-block:clamp(40px,6vw,90px) 0;scroll-margin-top:54px}.movie>.wrap{display:grid;grid-template-columns:1fr min(680px,58%,calc((100vh - 110px)*.8));gap:clamp(32px,5vw,80px);align-items:center}.movie h2{max-width:8em}
+.reel{position:relative;aspect-ratio:4/5;border-radius:28px;overflow:hidden;background:#fff;box-shadow:0 0 0 1px #00000010,0 26px 80px #00000021}.reel video{display:block;width:100%;height:100%;cursor:pointer}
+.reel button{position:absolute;left:50%;bottom:26px;transform:translateX(-50%);border:0;border-radius:980px;padding:13px 24px 13px 18px;background:var(--blue);color:#fff;font:400 17px/1.2 var(--text);letter-spacing:-.022em;white-space:nowrap;cursor:pointer;display:flex;align-items:center;gap:8px;box-shadow:0 8px 26px #0000003d;transition:background .2s}.reel button[hidden]{display:none}.reel button:hover{background:#0077ed}.reel svg{width:24px;height:24px}
+@media(max-width:760px){.movie>.wrap{grid-template-columns:1fr}.reel{width:min(100%,calc((100vh - 110px)*.8));margin-inline:auto}.reel button{bottom:14px;font-size:15px;padding:9px 17px 9px 12px}.reel svg{width:20px;height:20px}}
 .see{background:var(--mist);padding-block:var(--gap)}
 .see h2,.how h2,.proof h2,.limits h2,.get h2,.live h2{max-width:13em}
 .tile{border-radius:28px;overflow:hidden;background:#fff;position:relative}

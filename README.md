@@ -23,10 +23,9 @@ Wicketgate is a reverse proxy that **learns what each kind of page costs** your 
 
 It does not try to guess who is human.
 
-<p align="center">
-  <a href="https://keerthivasan-venkitajalam.github.io/Wicketgate/#film"><img src="promo/linkedin/preview.gif" alt="Watch the film. A line of paper queue tickets: one blue one for a person, and white ones for crawlers. A gate opens, pages become stacks of paper by what they cost, and the blue tickets go in first." width="400"></a><br>
-  <sub><a href="https://keerthivasan-venkitajalam.github.io/Wicketgate/#film">Watch the film</a>, one minute, with sound.</sub>
-</p>
+https://github.com/user-attachments/assets/76f2cf53-06e5-4bbe-8960-b7754b6e97ff
+
+<p align="center"><sub>One minute, best with sound. Also <a href="https://keerthivasan-venkitajalam.github.io/Wicketgate/#film">on the website</a>, with captions.</sub></p>
 
 <img src="site/public/media/race.gif" alt="Two browser windows side by side, clicking through the same site under the same crawlers. In 36 seconds one person reads 3 pages without Wicketgate, the other reads 18 with it." width="820">
 
