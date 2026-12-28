@@ -91,6 +91,9 @@ async fn fetch(at: SocketAddr, path: &str, ip: &str, agent: &str, cookie: Option
     tokio::time::timeout(limit, async {
         let stream = TcpStream::connect(at).await.ok()?;
         let _ = stream.set_nodelay(true);
+        // Closed politely, a connection stays with the system for a while, and with some 26,000 of
+        // them Windows stops every program for up to a second at a time. So they are reset.
+        let _ = stream.set_zero_linger();
         let (mut sender, conn) = hyper::client::conn::http1::handshake(TokioIo::new(stream)).await.ok()?;
         let guard = tokio::spawn(conn);
         let res = sender.send_request(req).await.ok()?;

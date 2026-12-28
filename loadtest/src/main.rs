@@ -96,14 +96,6 @@ async fn main() -> Result<(), String> {
     let results_dir = Path::new("loadtest/results").join(out.file_stem().unwrap_or_default());
     std::fs::create_dir_all(&results_dir).map_err(|e| e.to_string())?;
 
-    // One origin for the whole run.
-    let origin_busy: origin::Busy = Arc::new(std::sync::atomic::AtomicU64::new(0));
-    let (origin_stop, origin_stopped) = watch::channel(false);
-    let origin_listener = TcpListener::bind("127.0.0.1:0").await.map_err(|e| e.to_string())?;
-    let origin_addr = origin_listener.local_addr().map_err(|e| e.to_string())?;
-    tokio::spawn(origin::serve(origin_listener, cli.workers, origin_busy.clone(), origin_stopped));
-    let origin_url = format!("http://{origin_addr}");
-
     let load = Load {
         people: cli.people,
         swarm_per_s: cli.swarm_per_s,
@@ -114,21 +106,24 @@ async fn main() -> Result<(), String> {
 
     println!("wicketgate siege");
     println!("  gate      {gate}");
-    println!("  origin    {origin_url}  ({} workers)", cli.workers);
+    println!("  origin    {} workers", cli.workers);
     println!("  load      {} people, {:.0} heavy crawler req/s (new address each), 1 in {} patient", cli.people, cli.swarm_per_s, cli.patient_one_in);
     println!("  settings  capacity {capacity}, {} s per phase after {} s warm-up\n", cli.seconds, cli.warmup_s);
 
     let mut phases = Vec::new();
     for mode in ["observe", "protect"] {
         println!("── {mode} ──");
-        let phase = run_phase(&gate, &results_dir, &origin_url, mode, capacity, &origin_busy, load, cli.warmup_s, cli.seed).await?;
+        // A new origin for each, so that none has to finish what the one before left it with.
+        let site = Origin::start(cli.workers).await?;
+        let phase = run_phase(&gate, &results_dir, &site, mode, capacity, load, cli.warmup_s, cli.seed).await?;
         println!("{}\n", summarise(&phase));
         phases.push(phase);
     }
 
     let memory = if !cli.no_memory && matches!(gate, Program::Binary(_)) {
         println!("── memory (protect, flood of unique addresses) ──");
-        let m = run_memory(&gate, &results_dir, &origin_url, capacity, cli.mem_seconds).await?;
+        let site = Origin::start(cli.workers).await?;
+        let m = run_memory(&gate, &results_dir, &site.url, capacity, cli.mem_seconds).await?;
         println!(
             "  {} requests answered and {} failed, from {} addresses. RSS {:.1} MB → {:.1} MB (peak {:.1} MB).\n",
             m.answered,
@@ -142,8 +137,6 @@ async fn main() -> Result<(), String> {
     } else {
         None
     };
-
-    let _ = origin_stop.send(true);
 
     let results = Results {
         version: env!("CARGO_PKG_VERSION"),
@@ -206,10 +199,9 @@ struct Memory {
 async fn run_phase(
     program: &Program,
     dir: &Path,
-    origin_url: &str,
+    site: &Origin,
     mode: &str,
     capacity: f64,
-    origin_busy: &origin::Busy,
     load: Load,
     warmup_s: u64,
     seed: u64,
@@ -217,7 +209,7 @@ async fn run_phase(
     let listen = free_port().await?;
     let dash = free_port().await?;
     let cfg = write_config(dir, mode)?;
-    let running = spawn_gate(program, &cfg, origin_url, listen, dash, mode, capacity, dir)?;
+    let running = spawn_gate(program, &cfg, &site.url, listen, dash, mode, capacity, dir)?;
     wait_ready(listen).await?;
     let at: SocketAddr = ([127, 0, 0, 1], listen).into();
 
@@ -235,10 +227,10 @@ async fn run_phase(
     let sampling = Arc::new(AtomicBool::new(true));
     let sampler = spawn_rss_sampler(pid, rss.clone(), sampling.clone());
 
-    let before = origin_busy.load(Ordering::Relaxed);
+    let before = site.busy.load(Ordering::Relaxed);
     println!("  siege {} s…", load.seconds);
     let client = siege::run(at, load, seed).await;
-    let busy = origin_busy.load(Ordering::Relaxed) - before;
+    let busy = site.busy.load(Ordering::Relaxed) - before;
     let origin_busy_pct = 100.0 * busy as f64 / (load.seconds as f64 * 1000.0 * load_workers(capacity));
 
     let gate = match program {
@@ -284,6 +276,24 @@ async fn run_memory(program: &Program, dir: &Path, origin_url: &str, capacity: f
     Ok(Memory { answered, failed, addresses, rss_start_kb, rss_peak_kb: rss_peak_kb.max(rss_start_kb).max(rss_end_kb), rss_end_kb })
 }
 
+/// The simulated site, until it is dropped.
+struct Origin {
+    url: String,
+    busy: origin::Busy,
+    _stop: watch::Sender<bool>,
+}
+
+impl Origin {
+    async fn start(workers: usize) -> Result<Self, String> {
+        let busy = origin::Busy::default();
+        let (stop, stopped) = watch::channel(false);
+        let listener = TcpListener::bind("127.0.0.1:0").await.map_err(|e| e.to_string())?;
+        let url = format!("http://{}", listener.local_addr().map_err(|e| e.to_string())?);
+        tokio::spawn(origin::serve(listener, workers, busy.clone(), stopped));
+        Ok(Self { url, busy, _stop: stop })
+    }
+}
+
 /// What stands in front of the origin.
 enum Program {
     Binary(PathBuf),
@@ -307,7 +317,7 @@ impl Drop for Gate {
     fn drop(&mut self) {
         // Programs with children of their own need a moment to stop them.
         if self.0.stdin.take().is_some() {
-            for _ in 0..50 {
+            for _ in 0..200 {
                 if let Ok(Some(_)) = self.0.try_wait() {
                     return;
                 }
@@ -337,7 +347,16 @@ fn write_config(dir: &Path, mode: &str) -> Result<PathBuf, String> {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn spawn_gate(program: &Program, cfg: &Path, origin_url: &str, listen: u16, dash: u16, mode: &str, capacity: f64, dir: &Path) -> Result<Gate, String> {
+fn spawn_gate(
+    program: &Program,
+    cfg: &Path,
+    origin_url: &str,
+    listen: u16,
+    dash: u16,
+    mode: &str,
+    capacity: f64,
+    dir: &Path,
+) -> Result<Gate, String> {
     let log = std::fs::File::create(dir.join(format!("gate-{mode}.log"))).map_err(|e| e.to_string())?;
     let err = log.try_clone().map_err(|e| e.to_string())?;
     let binary = match program {
