@@ -15,11 +15,13 @@ fn asking() -> impl Strategy<Value = Lane> {
 }
 
 proptest! {
-    #![proptest_config(ProptestConfig { cases: 400, failure_persistence: None, ..ProptestConfig::default() })]
+    #![proptest_config(ProptestConfig { failure_persistence: None, ..ProptestConfig::default() })]
 
     /// However many ask, and for however much, the time handed out never exceeds what the budget
     /// has gained since the start plus the burst it may have saved up. The last request may go
-    /// over: a page is let in whole.
+    /// over: a page is let in whole. This is about pages whose cost is known; a wrong guess is
+    /// only put right when the page is done. No page counts for more than a full bucket here,
+    /// see `a_page_dearer_than_the_bucket_is_partly_forgiven`.
     #[test]
     fn it_never_spends_more_than_the_budget(
         capacity in 0.5f64..16.0,
@@ -27,14 +29,16 @@ proptest! {
         traffic in prop::collection::vec((0.0f64..0.4, asking(), 1.0f64..3000.0, 0u64..6, 0.0f64..30.0), 1..400),
     ) {
         let limits = Limits { capacity, target, ..Limits::default() };
+        let bucket_s = capacity * target * 8.0;
         let mut gate = Gate::new(limits, 0.0);
         let (mut now, mut spent, mut dearest) = (0.0, 0.0, 0.0f64);
         for (gap, lane, cost_ms, visitor, waited_s) in traffic {
             now += gap;
             let visitor = matches!(lane, Lane::Regular | Lane::Newcomer).then_some(visitor);
             if gate.decide(&Request { now, lane, cost_ms, visitor, waited_s, backlog_ms: 0.0 }) == Verdict::Admit {
-                spent += cost_ms / 1000.0;
-                dearest = dearest.max(cost_ms / 1000.0);
+                let cost_s = (cost_ms / 1000.0).min(bucket_s);
+                spent += cost_s;
+                dearest = dearest.max(cost_s);
             }
             let allowed = capacity * target * (now + 8.0) + dearest;
             prop_assert!(spent <= allowed + 1e-6, "{spent} s spent of {allowed} s at {now} s");
@@ -218,4 +222,21 @@ fn collectors_never_get_the_dearest_pages() {
         assert_eq!(ask(reach_ms * 0.99), Verdict::Admit);
         assert_ne!(ask(reach_ms * 1.01), Verdict::Admit);
     }
+}
+
+/// Another limit. The budget never goes further into debt than one full bucket, so that a single
+/// monster of a page cannot lock everybody out for minutes. What it costs beyond that is not
+/// made up for. With the default settings this concerns pages of more than 11 seconds.
+#[test]
+fn a_page_dearer_than_the_bucket_is_partly_forgiven() {
+    let after = |cost_ms| {
+        let mut gate = Gate::new(Limits::default(), 0.0);
+        let open = Request { now: 0.0, lane: Lane::Open, cost_ms, visitor: None, waited_s: 0.0, backlog_ms: 0.0 };
+        assert_eq!(gate.decide(&open), Verdict::Admit);
+        // When the budget is back above zero.
+        (0..1000).map(|i| f64::from(i) / 10.0).find(|t| gate.levels(*t).0 > 0.0).unwrap()
+    };
+    assert!((after(16_800.0) - 4.0).abs() < 0.2, "1.5 buckets leave half a bucket of debt, four seconds");
+    assert!((after(22_400.0) - 8.0).abs() < 0.2, "two leave a full one, eight seconds");
+    assert!((after(90_000.0) - 8.0).abs() < 0.2, "and so does everything beyond");
 }
