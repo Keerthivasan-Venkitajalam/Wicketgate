@@ -1,66 +1,37 @@
-# wrangler.toml — deploy config for the Wicketgate edge gate.
-#
-# Deploying needs YOUR OWN Cloudflare account. See DEPLOY.md. Quick version:
-#   npm i -g wrangler
-#   wrangler secret put WICKET_SECRET   # set the cookie-signing secret
-#   wrangler deploy
+# The settings of the Worker. DEPLOY.md goes through them.
 
 name = "wicketgate-edge"
-main = "build/worker/shim.mjs"
-compatibility_date = "2025-01-01"
+main = "build/index.js"
+# From 2026-11-17 on, a Worker is told when a visitor leaves. With an earlier date, add
+# compatibility_flags = ["enable_request_signal"].
+compatibility_date = "2026-12-01"
 
-# worker-build compiles the Rust crate to WebAssembly and emits the JS shim that
-# wrangler uploads. `wrangler deploy` (and `wrangler deploy --dry-run`) run this
-# automatically.
+# Compiles the Rust to WebAssembly. Runs by itself before `wrangler dev` and `wrangler deploy`.
 [build]
 command = "cargo install -q worker-build && worker-build --release"
 
-# -- Durable Object: the single shared gate -----------------------------------
-# The budget (in-flight count + learned per-route cost) lives in ONE Durable
-# Object so the rationing is real across every edge isolate.
+# The one object that holds the engine and the waiting line for the whole site.
 [[durable_objects.bindings]]
 name = "GATE"
-class_name = "GateObject"
+class_name = "Gate"
 
-# New Durable Object classes must be declared in a migration. `new_sqlite_classes`
-# selects the SQLite-backed storage backend, which is REQUIRED for Durable Objects
-# on the Workers Free plan (and also works on paid plans). This gate keeps its
-# state in memory and uses no storage, so the backend choice does not affect
-# behavior — it only governs where Durable Objects are allowed to run.
+# It stores nothing, but this is the kind of object the free plan allows.
 [[migrations]]
 tag = "v1"
-new_sqlite_classes = ["GateObject"]
+new_sqlite_classes = ["Gate"]
 
-# -- Plain (non-secret) configuration -----------------------------------------
 [vars]
-# REQUIRED: the origin this Worker fronts (scheme + host, no trailing path).
+# Your site, as the Worker reaches it.
 ORIGIN = "https://example.com"
-# "protect" enforces the gate; "observe" only counts what it would have done.
-MODE = "protect"
-# Max requests in flight before the gate starts favoring. A good first guess is
-# the origin's core count.
-CAPACITY = "8"
-# How long, in ms, a gated stranger is asked to wait (Retry-After + page refresh).
-PATIENCE_MS = "4000"
+# "observe" makes nobody wait and counts who would have. "protect" makes them wait.
+MODE = "observe"
+# Requests your site can work on at once.
+CAPACITY = "2"
 
-# --- Optional knobs (uncomment to override the core defaults) ---
-# A route whose measured EWMA latency is at/above this many ms is "expensive".
-# EXPENSIVE_MS = "150"
-# How long a returning-visitor cookie stays valid, in ms.
-# COOKIE_TTL_MS = "3600000"
-# Name of the returning-visitor cookie.
-# COOKIE_NAME = "wicket"
-# Comma-separated never-gated paths. An entry ending in "/" matches by prefix.
-# OPEN_PATHS = "/robots.txt,/.well-known/"
-# Name of the single shared Durable Object instance. Change only if you shard
-# (see README.md — sharding trades one global budget for per-shard budgets).
-# GATE_SHARD = "global"
-# Set to expose a JSON stats snapshot at this path (off by default).
-# STATS_PATH = "/__wicketgate/stats"
+# TARGET = "0.7"                # share of the site's time that may be used
+# STRANGERS = "0.4"             # most of that time strangers may use together
+# OPEN = "/health,/feeds/**"    # more paths that never wait
+# STATS_PATH = "/some-secret"   # shows what the gate has seen, to anyone who knows the path
 
-# -- Secret -------------------------------------------------------------------
-# WICKET_SECRET is the HMAC key for returning-visitor cookies. It is a SECRET,
-# NOT a var — never put it in this file. Set it per environment with:
-#   wrangler secret put WICKET_SECRET
-# If it is unset the Worker falls back to a public, INSECURE development key and
-# logs a loud warning.
+# The key that signs the cookies does not belong in this file:
+#   npx wrangler secret put WICKET_SECRET

@@ -374,7 +374,7 @@ fn wait(d: &Decision, seconds: u32, trap: Option<&str>) -> Response<Out> {
     let mut r = if d.wants_page {
         html(StatusCode::SERVICE_UNAVAILABLE, page::waiting(seconds, trap))
     } else {
-        text(StatusCode::TOO_MANY_REQUESTS, "This site is busy. Please try again in a moment.\n")
+        text(StatusCode::TOO_MANY_REQUESTS, page::BUSY)
     };
     r.headers_mut().insert(header::RETRY_AFTER, seconds.into());
     if let Some(v) = d.cookie.as_deref().and_then(|c| HeaderValue::from_str(c).ok()) {
@@ -384,7 +384,7 @@ fn wait(d: &Decision, seconds: u32, trap: Option<&str>) -> Response<Out> {
 }
 
 fn refuse(d: &Decision) -> Response<Out> {
-    text(StatusCode::FORBIDDEN, &format!("Not allowed: {}.\nCrawlers may read /robots.txt.\n", d.why))
+    text(StatusCode::FORBIDDEN, &page::refused(d.why))
 }
 
 pub fn respond(status: StatusCode, kind: &'static str, body: impl Into<Bytes>) -> Response<Out> {

@@ -4,7 +4,7 @@ version = "0.1.0"
 edition = "2024"
 rust-version = "1.95"
 publish = false
-description = "The proxy's own gate.rs and cost.rs, compiled to WebAssembly for the website, with a simulated site and crowd around them."
+description = "The proxy's own engine, compiled to WebAssembly for the website, with a simulated site and crowd around it."
 license = "MIT"
 
 # Its own workspace, like adapters/wasm: a cdylib for wasm32 wants other profiles than the proxy.
@@ -14,8 +14,7 @@ license = "MIT"
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
-# gate.rs derives Serialize for the dashboard.
-serde = { version = "1.0.230", features = ["derive"] }
+wicketgate-core = { path = "../../wicketgate-core" }
 
 [profile.release]
 opt-level = 3

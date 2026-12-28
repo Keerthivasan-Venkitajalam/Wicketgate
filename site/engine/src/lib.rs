@@ -1,16 +1,10 @@
 //! What runs behind the live demo on the website.
 //!
-//! `gate` and `cost` are not copies. They are the files the proxy is built from, included by
-//! path, so the decisions on the page are the ones the program makes. Everything around them
-//! in `world` is a simulation: the site, the line in front of it, the people and the crawlers,
+//! The decisions, the costs and the order of the line come from `wicketgate_core`, the crate the
+//! proxy is built on, so what happens on the page is what the program does. Everything around
+//! it in `world` is a simulation: the site, the line in front of it, the people and the crawlers,
 //! following `src/demo.rs`. Cookies are plain values here; the proxy signs them.
 
-#[allow(dead_code)]
-#[path = "../../../src/cost.rs"]
-mod cost;
-#[allow(dead_code)]
-#[path = "../../../src/gate.rs"]
-mod gate;
 pub mod world;
 
 use world::{Crowd, World};

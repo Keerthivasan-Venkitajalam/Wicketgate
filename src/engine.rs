@@ -1,4 +1,6 @@
-//! Ties the parts together: who is asking, what it costs, and what to do about it.
+//! Puts the engine of `wicketgate_core` to work for the proxy: finds out who is asking, asks it
+//! what to do, and keeps the statistics. Decoys, the attack patterns and the bot lists live
+//! only here.
 
 use std::collections::{HashSet, VecDeque};
 use std::hash::{BuildHasher, RandomState};
@@ -9,22 +11,19 @@ use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 use hyper::HeaderMap;
 use hyper::header::{ACCEPT, AUTHORIZATION, COOKIE, USER_AGENT};
+pub use wicketgate_core::engine::Answer;
+use wicketgate_core::engine::{Arrival, Decision as Verdicts, Engine as Core, Who};
 
 use crate::bots::{self, Directory, Proof};
 use crate::cache::Cache;
 use crate::config::{Collectors, Config, Mode};
-use crate::cost::{CostModel, service_time};
 use crate::decoy::{self, Baiter, Checker, Decoys};
-use crate::gate::{Gate, Lane, Request, Verdict};
-use crate::pass::{Kind, PASS_DAYS, Signer, Token, set_cookie, split_cookies};
+use crate::gate::{Lane, Verdict};
+use crate::pass::{Signer, set_cookie, split_cookies};
 use crate::signature::{Keys, Outcome, Signed, origin_of};
 use crate::stats::{Event, Stats, shorten};
 use crate::waf;
 
-/// A ticket is ripe after this long.
-const RIPE_S: u64 = 4;
-/// Someone still here after this long is a regular.
-const SETTLED_S: u64 = 60;
 const MAX_CREDENTIALS: usize = 10_000;
 
 pub struct Visit<'a> {
@@ -37,45 +36,49 @@ pub struct Visit<'a> {
     pub https: bool,
 }
 
+/// What the core decided, and what only the proxy knows about the request.
 #[derive(Debug)]
 pub struct Decision {
-    pub lane: Lane,
-    pub verdict: Verdict,
-    /// What to do: the verdict, or `Admit` while observing.
-    pub act: Verdict,
-    pub expected_ms: f64,
+    core: Verdicts,
     pub cookie: Option<String>,
-    pub why: &'static str,
-    /// A person is looking at this, so a page beats a status code.
-    pub wants_page: bool,
     credential: Option<u64>,
-    /// Still counted as work the site has ahead of it.
-    queued: std::cell::Cell<bool>,
     /// Set once the real site has confirmed this path is safe to answer for with bait.
     pub decoy: Option<decoy::Kind>,
 }
 
+impl std::ops::Deref for Decision {
+    type Target = Verdicts;
+
+    fn deref(&self) -> &Verdicts {
+        &self.core
+    }
+}
+
 struct Identity {
-    lane: Lane,
-    visitor: Option<u64>,
-    waited_s: f64,
-    token: Option<Token>,
+    who: Who,
     bot: Option<(String, &'static str)>,
-    why: &'static str,
     credential: Option<u64>,
 }
 
+impl Identity {
+    fn bot(lane: Lane, name: impl Into<String>, proof: &'static str, why: &'static str) -> Self {
+        Self { who: Who::known(lane, why), bot: Some((name.into(), proof)), credential: None }
+    }
+}
+
+impl From<Who> for Identity {
+    fn from(who: Who) -> Self {
+        Self { who, bot: None, credential: None }
+    }
+}
+
 struct Inner {
-    gate: Gate,
-    costs: CostModel,
+    core: Core,
     stats: Stats,
     directory: Directory,
     keys: Keys,
     credentials: HashSet<u64>,
     credential_order: VecDeque<u64>,
-    in_flight: u32,
-    /// Expected work of the requests the site has not answered yet.
-    backlog_ms: f64,
     warning: Option<String>,
     decoys: Decoys,
 }
@@ -106,15 +109,12 @@ fn random_id() -> u64 {
 impl Engine {
     pub fn new(config: Config, key: [u8; 32]) -> Self {
         let inner = Inner {
-            gate: Gate::new(config.limits(), 0.0),
-            costs: CostModel::default(),
+            core: Core::new(config.limits(), config.collectors == Collectors::Block, 0.0),
             stats: Stats::default(),
             directory: Directory::default(),
             keys: Keys::default(),
             credentials: HashSet::new(),
             credential_order: VecDeque::new(),
-            in_flight: 0,
-            backlog_ms: 0.0,
             warning: None,
             decoys: Decoys::default(),
         };
@@ -150,18 +150,14 @@ impl Engine {
     }
 
     fn identify(&self, inner: &Inner, v: &Visit, user_agent: &str, unix: u64) -> Identity {
-        let mut id = Identity { lane: Lane::Stranger, visitor: None, waited_s: 0.0, token: None, bot: None, why: "first visit", credential: None };
         if self.config.is_open(v.path) {
-            return Identity { lane: Lane::Open, why: "always open", ..id };
+            return Who::known(Lane::Open, "always open").into();
         }
         match inner.keys.check(&Signed { authority: v.host, method: v.method, path: v.path, query: v.query, headers: v.headers }) {
             Outcome::Proven(origin) => {
-                let name = origin.trim_start_matches("https://").to_owned();
-                return Identity { lane: Lane::Assistant, bot: Some((name, "signed")), why: "valid signature", ..id };
+                return Identity::bot(Lane::Assistant, origin.trim_start_matches("https://"), "signed", "valid signature");
             }
-            Outcome::Forged => {
-                return Identity { lane: Lane::Impostor, bot: Some(("Forged signature".into(), "false")), why: "forged signature", ..id };
-            }
+            Outcome::Forged => return Identity::bot(Lane::Impostor, "Forged signature", "false", "forged signature"),
             Outcome::Unknown => {}
         }
         if let Some(bot) = bots::claimed(user_agent) {
@@ -170,28 +166,19 @@ impl Engine {
                 Proof::Unproven => ("unproven", "says it is a bot, cannot be checked"),
                 Proof::Impostor => ("false", "not this bot's address"),
             };
-            return Identity { lane: inner.directory.lane(bot, v.ip), bot: Some((bot.name.into(), proof)), why, ..id };
+            return Identity::bot(inner.directory.lane(bot, v.ip), bot.name, proof, why);
         }
+        let mut credential = None;
         if let Some(a) = v.headers.get(AUTHORIZATION) {
             let h = self.hasher.hash_one(a.as_bytes());
             if inner.credentials.contains(&h) {
-                return Identity { lane: Lane::Regular, visitor: Some(h), why: "signed in", ..id };
+                return Who { visitor: Some(h), ..Who::known(Lane::Regular, "signed in") }.into();
             }
-            id.credential = Some(h);
+            credential = Some(h);
         }
-        for header in v.headers.get_all(COOKIE).iter().filter_map(|h| h.to_str().ok()) {
-            let Some(t) = split_cookies(header).0.and_then(|c| self.signer.open(c, v.ip, user_agent, unix)) else { continue };
-            let age = unix.saturating_sub(t.issued);
-            let (lane, why) = match t.kind {
-                Kind::Pass if age >= SETTLED_S => (Lane::Regular, "has been here a while"),
-                Kind::Pass => (Lane::Newcomer, "arrived a moment ago"),
-                Kind::Ticket if age >= RIPE_S => (Lane::Newcomer, "waited their turn"),
-                Kind::Ticket => (Lane::Stranger, "came back too soon"),
-            };
-            let waited_s = if t.kind == Kind::Ticket { age as f64 } else { 0.0 };
-            return Identity { lane, visitor: Some(t.id), waited_s, token: Some(t), why, ..id };
-        }
-        id
+        let cookies = v.headers.get_all(COOKIE).iter().filter_map(|h| h.to_str().ok());
+        let token = cookies.filter_map(|h| split_cookies(h).0.and_then(|c| self.signer.open(c, v.ip, user_agent, unix))).next();
+        Identity { who: token.map_or_else(Who::stranger, |t| Who::holding(t, unix)), bot: None, credential }
     }
 
     /// Decides what happens to a request. Calls to this and `finish` must come in pairs
@@ -219,140 +206,49 @@ impl Engine {
         };
         if let Some(kind) = serve_decoy {
             inner.decoys.serve(unix, kind, v.path);
-            return Decision {
-                lane: Lane::Stranger,
-                verdict: Verdict::Admit,
-                act: Verdict::Admit,
-                expected_ms: 0.0,
-                cookie: None,
-                why: "decoy",
-                wants_page,
-                credential: None,
-                queued: false.into(),
-                decoy: Some(kind),
-            };
+            return Decision { core: Verdicts::aside(Lane::Stranger, "decoy", wants_page), cookie: None, credential: None, decoy: Some(kind) };
         }
         let id = if caught {
             inner.decoys.catch();
-            Identity {
-                lane: Lane::Impostor,
-                visitor: None,
-                waited_s: 0.0,
-                token: None,
-                bot: Some(("Stolen bait".into(), "false")),
-                why: "used a planted secret",
-                credential: None,
-            }
+            Identity::bot(Lane::Impostor, "Stolen bait", "false", "used a planted secret")
         } else if let Some(rule) = waf_hit {
-            Identity {
-                lane: Lane::Impostor,
-                visitor: None,
-                waited_s: 0.0,
-                token: None,
-                bot: Some(("Blocked request".into(), "false")),
-                why: rule.name(),
-                credential: None,
-            }
+            Identity::bot(Lane::Impostor, "Blocked request", "false", rule.name())
         } else {
             self.identify(inner, v, user_agent, unix)
         };
-        let expected_ms = inner.costs.estimate(v.path, v.query);
-        let verdict = if id.lane == Lane::Collector && self.config.collectors == Collectors::Block {
-            Verdict::Refuse
-        } else {
-            inner.gate.decide(&Request {
-                now,
-                lane: id.lane,
-                cost_ms: expected_ms,
-                visitor: id.visitor,
-                waited_s: id.waited_s,
-                backlog_ms: inner.backlog_ms,
-            })
-        };
-        let act = if mode == Mode::Observe { Verdict::Admit } else { verdict };
-
-        // No cookie is set on a quiet site: it has no reason to tell visitors apart.
-        let mut cookie = None;
-        if wants_page && matches!(id.lane, Lane::Stranger | Lane::Newcomer) && mode == Mode::Protect {
-            let has = id.token.map(|t| t.kind);
-            let issue = match act {
-                Verdict::Admit if has == Some(Kind::Pass) => None,
-                Verdict::Admit if has.is_some() || inner.gate.under_pressure(now) => Some((Kind::Pass, PASS_DAYS * 86_400)),
-                Verdict::Wait(_) if has.is_none() => Some((Kind::Ticket, 900)),
-                _ => None,
-            };
-            cookie = issue.map(|(kind, life)| {
-                let t = Token { kind, id: id.visitor.unwrap_or_else(random_id), issued: unix };
-                set_cookie(&self.signer.seal(t, v.ip, user_agent), life, v.https)
-            });
-        }
-        // A ticket that is not ripe yet only needs the time that is left.
-        let act = match (act, id.token) {
-            (Verdict::Wait(_), Some(t)) if t.kind == Kind::Ticket && id.lane == Lane::Stranger => {
-                Verdict::Wait((RIPE_S.saturating_sub(unix.saturating_sub(t.issued)) as u32).max(1))
-            }
-            (a, _) => a,
-        };
+        let arrival = Arrival { now_s: now, unix_s: unix, path: v.path, query: v.query, wants_page, protect: mode == Mode::Protect };
+        let d = inner.core.arrive(&arrival, &id.who, random_id);
+        let cookie = d.issue.map(|i| set_cookie(&self.signer.seal(i.token, v.ip, user_agent), i.life_s, v.https));
 
         let who = id.bot.as_ref().map_or_else(|| shorten(v.ip), |b| b.0.clone());
         let event = Event {
             at: unix,
-            lane: id.lane,
-            verdict: match verdict {
+            lane: d.lane,
+            verdict: match d.verdict {
                 Verdict::Admit => "admit",
                 Verdict::Wait(_) => "wait",
                 Verdict::Refuse => "refuse",
             },
             path: v.path.chars().take(80).collect(),
-            cost_ms: expected_ms,
+            cost_ms: d.expected_ms,
             who,
-            why: id.why,
+            why: d.why,
         };
-        inner.stats.arrived(event, verdict, v.ip, id.bot.as_ref().map(|b| (b.0.as_str(), b.1)));
-        if act == Verdict::Admit {
-            inner.in_flight += 1;
-            // While observing, requests that would have waited are not part of the preview's queue.
-            if verdict == Verdict::Admit {
-                inner.backlog_ms += expected_ms;
-            }
-        }
-        Decision {
-            lane: id.lane,
-            verdict,
-            act,
-            expected_ms,
-            cookie,
-            why: id.why,
-            wants_page,
-            credential: id.credential,
-            queued: (verdict == Verdict::Admit).into(),
-            decoy: None,
-        }
+        inner.stats.arrived(event, d.verdict, v.ip, id.bot.as_ref().map(|b| (b.0.as_str(), b.1)));
+        Decision { core: d, cookie, credential: id.credential, decoy: None }
     }
 
     /// The site has begun to answer, so its work on this request is done.
     pub fn answered(&self, d: &Decision) {
-        let mut inner = self.lock();
-        if d.queued.replace(false) {
-            inner.backlog_ms = (inner.backlog_ms - d.expected_ms).max(0.0);
-        }
+        self.lock().core.answered(d);
     }
 
     /// Called once for every admitted request. `answered` is `None` if it never got an answer.
     pub fn finish(&self, d: &Decision, path: &str, query: Option<&str>, answered: Option<Answer>) {
-        self.answered(d);
         let mut inner = self.lock();
         let inner = &mut *inner;
-        inner.in_flight = inner.in_flight.saturating_sub(1);
-        let Some(a) = answered else { return };
-        let used = service_time(a.work_ms, a.bytes, a.company, self.config.capacity);
-        // Error pages and redirects say nothing about what the real page costs.
-        if a.status < 300 {
-            inner.costs.learn(path, query, used, matches!(d.lane, Lane::Stranger | Lane::Collector));
-        }
-        if d.verdict == Verdict::Admit {
-            inner.gate.settle(d.lane, d.expected_ms, used.ms);
-        }
+        let used = inner.core.finish(d, path, query, answered.as_ref());
+        let (Some(a), Some(used)) = (answered, used) else { return };
         inner.stats.finished(unix_now(), d.lane, used.ms, a.total_ms);
         if let Some(h) = d.credential.filter(|_| a.status < 300)
             && inner.credentials.insert(h)
@@ -407,7 +303,7 @@ impl Engine {
         let now = self.clock();
         let mut inner = self.lock();
         let inner = &mut *inner;
-        let (origin, strangers) = inner.gate.levels(now);
+        let (origin, strangers) = inner.core.gate.levels(now);
         let (addresses, brief) = inner.stats.addresses();
         let mut bots: Vec<_> = inner.stats.bots.iter().collect();
         bots.sort_by_key(|(_, b)| std::cmp::Reverse(b.count.admitted + b.count.waited + b.count.refused));
@@ -418,15 +314,15 @@ impl Engine {
             "upstream": self.config.upstream,
             "capacity": self.config.capacity,
             "target": self.config.target,
-            "in_flight": inner.in_flight,
-            "backlog_s": inner.backlog_ms / 1000.0 / self.config.capacity,
+            "in_flight": inner.core.in_flight(),
+            "backlog_s": inner.core.backlog_s(),
             "origin_level": origin,
             "stranger_level": strangers,
             "warning": inner.warning,
             "lanes": Lane::ALL.map(Lane::name),
             "totals": inner.stats.total,
             "history": inner.stats.history(unix, 90),
-            "shapes": inner.costs.top(8).iter().map(|s| serde_json::json!({
+            "shapes": inner.core.costs.top(8).iter().map(|s| serde_json::json!({
                 "label": s.label, "hits": s.hits, "each_ms": s.each_ms, "measured": s.measured, "total_ms": s.total_ms, "anonymous_ms": s.anonymous_ms,
             })).collect::<Vec<_>>(),
             "bots": bots.into_iter().take(12).map(|((n, _), b)| serde_json::json!({ "name": n, "bot": b })).collect::<Vec<_>>(),
@@ -443,7 +339,7 @@ impl Engine {
         let now = self.clock();
         let mut inner = self.lock();
         let inner = &mut *inner;
-        let (origin, strangers) = inner.gate.levels(now);
+        let (origin, strangers) = inner.core.gate.levels(now);
         let mut out = String::from("# TYPE wicketgate_requests_total counter\n");
         for lane in Lane::ALL {
             let c = inner.stats.total[lane as usize];
@@ -458,7 +354,7 @@ impl Engine {
         }
         let _ = writeln!(out, "# TYPE wicketgate_budget_level gauge\nwicketgate_budget_level{{bucket=\"origin\"}} {origin:.4}");
         let _ = writeln!(out, "wicketgate_budget_level{{bucket=\"strangers\"}} {strangers:.4}");
-        let _ = writeln!(out, "# TYPE wicketgate_in_flight gauge\nwicketgate_in_flight {}", inner.in_flight);
+        let _ = writeln!(out, "# TYPE wicketgate_in_flight gauge\nwicketgate_in_flight {}", inner.core.in_flight());
         out.push_str("# TYPE wicketgate_decoy_served_total counter\n");
         for (kind, n) in inner.decoys.served() {
             let _ = writeln!(out, "wicketgate_decoy_served_total{{kind=\"{kind}\"}} {n}");
@@ -483,20 +379,10 @@ impl Engine {
     }
 }
 
-pub struct Answer {
-    pub status: u16,
-    /// From reaching the site to the start of its answer.
-    pub work_ms: f64,
-    /// The same, with the time spent in line here.
-    pub total_ms: f64,
-    pub bytes: u64,
-    /// Average number of requests the site was working on.
-    pub company: f64,
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::pass::{Kind, Token};
     use hyper::header::HeaderValue;
 
     const CHROME: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36";

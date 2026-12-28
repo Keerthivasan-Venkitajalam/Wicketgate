@@ -1,0 +1,158 @@
+{
+  "version": "0.1.0",
+  "gate": "wsgi.py",
+  "workers": 2,
+  "capacity": 2.0,
+  "seconds": 60,
+  "swarm_per_s": 20.0,
+  "people": 10,
+  "patient_one_in": 6,
+  "seed": 7,
+  "phases": [
+    {
+      "mode": "observe",
+      "client": {
+        "pages": 4,
+        "gave_up": 20,
+        "waited_pages": 0,
+        "gave_up_pct": 83.33333333333333,
+        "p50_ms": 12298.6884,
+        "p95_ms": 14492.3848,
+        "p99_ms": 14492.3848,
+        "max_ms": 14492.3848,
+        "bot_asked": 1201,
+        "bot_got": 47,
+        "bot_got_pct": 3.913405495420483
+      },
+      "origin_busy_pct": 99.48333333333333,
+      "gate": null
+    },
+    {
+      "mode": "protect",
+      "client": {
+        "pages": 84,
+        "gave_up": 1,
+        "waited_pages": 40,
+        "gave_up_pct": 1.1764705882352942,
+        "p50_ms": 1540.3503,
+        "p95_ms": 11387.6171,
+        "p99_ms": 13388.5162,
+        "max_ms": 13388.5162,
+        "bot_asked": 1201,
+        "bot_got": 153,
+        "bot_got_pct": 12.739383846794338
+      },
+      "origin_busy_pct": 74.84916666666666,
+      "gate": {
+        "backlogS": 0.21294250000000067,
+        "budgetLeft": 0.025314391508663832,
+        "capacity": 2.0,
+        "inFlight": 2,
+        "inLine": 0,
+        "lanes": {
+          "assistant": {
+            "admitted": 0,
+            "refused": 0,
+            "waited": 0
+          },
+          "collector": {
+            "admitted": 0,
+            "refused": 0,
+            "waited": 0
+          },
+          "impostor": {
+            "admitted": 0,
+            "refused": 0,
+            "waited": 0
+          },
+          "newcomer": {
+            "admitted": 390,
+            "refused": 0,
+            "waited": 1084
+          },
+          "open": {
+            "admitted": 0,
+            "refused": 0,
+            "waited": 0
+          },
+          "regular": {
+            "admitted": 0,
+            "refused": 0,
+            "waited": 0
+          },
+          "search": {
+            "admitted": 0,
+            "refused": 0,
+            "waited": 0
+          },
+          "stranger": {
+            "admitted": 62,
+            "refused": 0,
+            "waited": 1212
+          }
+        },
+        "mode": "protect",
+        "pages": [
+          {
+            "costMs": 358.3028703642353,
+            "label": "/*/*/commit/#",
+            "measured": true,
+            "requests": 136,
+            "totalMs": 51216.5
+          },
+          {
+            "costMs": 1524.985576923077,
+            "label": "/*/*/archive/#.tar.gz",
+            "measured": true,
+            "requests": 16,
+            "totalMs": 20821.0
+          },
+          {
+            "costMs": 517.8793571428571,
+            "label": "/*/*/blame/#/src/main.rs",
+            "measured": true,
+            "requests": 28,
+            "totalMs": 14501.75
+          },
+          {
+            "costMs": 74.3487368627451,
+            "label": "/*/*",
+            "measured": true,
+            "requests": 51,
+            "totalMs": 3971.1875
+          },
+          {
+            "costMs": 1500.0625,
+            "label": "/margaret/kernel/archive/#.tar.gz",
+            "measured": true,
+            "requests": 2,
+            "totalMs": 2700.125
+          },
+          {
+            "costMs": 48.79635140921696,
+            "label": "/",
+            "measured": true,
+            "requests": 45,
+            "totalMs": 2550.8125
+          },
+          {
+            "costMs": 1500.0625,
+            "label": "/linus/kernel/archive/#.tar.gz",
+            "measured": true,
+            "requests": 1,
+            "totalMs": 1500.0625
+          },
+          {
+            "costMs": 1200.0625,
+            "label": "/dennis/weather/archive/#.tar.gz",
+            "measured": false,
+            "requests": 1,
+            "totalMs": 1200.0625
+          }
+        ],
+        "strangersBudgetLeft": 1.0
+      }
+    }
+  ],
+  "memory": null
+}

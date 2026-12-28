@@ -1,0 +1,266 @@
+{
+  "version": "0.1.0",
+  "gate": "cloudflare.mjs",
+  "workers": 2,
+  "capacity": 2.0,
+  "seconds": 60,
+  "swarm_per_s": 20.0,
+  "people": 10,
+  "patient_one_in": 6,
+  "seed": 11,
+  "phases": [
+    {
+      "mode": "observe",
+      "client": {
+        "pages": 4,
+        "gave_up": 26,
+        "waited_pages": 0,
+        "gave_up_pct": 86.66666666666667,
+        "p50_ms": 13017.9416,
+        "p95_ms": 14672.7247,
+        "p99_ms": 14672.7247,
+        "max_ms": 14672.7247,
+        "bot_asked": 1201,
+        "bot_got": 48,
+        "bot_got_pct": 3.996669442131557
+      },
+      "origin_busy_pct": 99.47916666666667,
+      "gate": {
+        "backlogS": 1.9979031532464864,
+        "budgetLeft": 1,
+        "capacity": 2,
+        "inFlight": 1010,
+        "inLine": 0,
+        "lanes": {
+          "assistant": {
+            "admitted": 0,
+            "refused": 0,
+            "waited": 0
+          },
+          "collector": {
+            "admitted": 0,
+            "refused": 0,
+            "waited": 0
+          },
+          "impostor": {
+            "admitted": 0,
+            "refused": 0,
+            "waited": 0
+          },
+          "newcomer": {
+            "admitted": 0,
+            "refused": 0,
+            "waited": 0
+          },
+          "open": {
+            "admitted": 0,
+            "refused": 0,
+            "waited": 0
+          },
+          "regular": {
+            "admitted": 0,
+            "refused": 0,
+            "waited": 0
+          },
+          "search": {
+            "admitted": 0,
+            "refused": 0,
+            "waited": 0
+          },
+          "stranger": {
+            "admitted": 118,
+            "refused": 0,
+            "waited": 1179
+          }
+        },
+        "mode": "observe",
+        "pages": [
+          {
+            "costMs": 346.0540824243697,
+            "label": "/*/*/commit/#",
+            "measured": true,
+            "requests": 150,
+            "totalMs": 188358.25708798907
+          },
+          {
+            "costMs": 502.3958333333333,
+            "label": "/*/*/blame/#/src/main.rs",
+            "measured": true,
+            "requests": 59,
+            "totalMs": 70078.80845277652
+          },
+          {
+            "costMs": 1504.0625,
+            "label": "/*/*/archive/#.tar.gz",
+            "measured": true,
+            "requests": 25,
+            "totalMs": 33966.07079609025
+          },
+          {
+            "costMs": 62.733088235294126,
+            "label": "/*/*",
+            "measured": true,
+            "requests": 17,
+            "totalMs": 4568.028505909213
+          },
+          {
+            "costMs": 1881.0710829959512,
+            "label": "/grace/orbit/archive/#.tar.gz",
+            "measured": false,
+            "requests": 2,
+            "totalMs": 3805.8901821862346
+          },
+          {
+            "costMs": 27.11984170900842,
+            "label": "/",
+            "measured": true,
+            "requests": 18,
+            "totalMs": 2525.944525302284
+          },
+          {
+            "costMs": 2063.157738095238,
+            "label": "/barbara/orbit/archive/#.tar.gz",
+            "measured": false,
+            "requests": 1,
+            "totalMs": 2063.157738095238
+          },
+          {
+            "costMs": 1502.0625,
+            "label": "/barbara/tiny-http/archive/#.tar.gz",
+            "measured": true,
+            "requests": 1,
+            "totalMs": 1502.0625
+          }
+        ],
+        "strangersBudgetLeft": 1
+      }
+    },
+    {
+      "mode": "protect",
+      "client": {
+        "pages": 124,
+        "gave_up": 0,
+        "waited_pages": 45,
+        "gave_up_pct": 0.0,
+        "p50_ms": 441.74920000000003,
+        "p95_ms": 10385.738099999999,
+        "p99_ms": 13385.5664,
+        "max_ms": 14517.187899999999,
+        "bot_asked": 1201,
+        "bot_got": 144,
+        "bot_got_pct": 11.99000832639467
+      },
+      "origin_busy_pct": 73.9475,
+      "gate": {
+        "backlogS": 1.0231815394945442e-15,
+        "budgetLeft": 0.03593406399091131,
+        "capacity": 2,
+        "inFlight": 0,
+        "inLine": 0,
+        "lanes": {
+          "assistant": {
+            "admitted": 0,
+            "refused": 0,
+            "waited": 0
+          },
+          "collector": {
+            "admitted": 0,
+            "refused": 0,
+            "waited": 0
+          },
+          "impostor": {
+            "admitted": 0,
+            "refused": 0,
+            "waited": 0
+          },
+          "newcomer": {
+            "admitted": 477,
+            "refused": 0,
+            "waited": 834
+          },
+          "open": {
+            "admitted": 0,
+            "refused": 0,
+            "waited": 0
+          },
+          "regular": {
+            "admitted": 0,
+            "refused": 0,
+            "waited": 0
+          },
+          "search": {
+            "admitted": 0,
+            "refused": 0,
+            "waited": 0
+          },
+          "stranger": {
+            "admitted": 79,
+            "refused": 0,
+            "waited": 1205
+          }
+        },
+        "mode": "protect",
+        "pages": [
+          {
+            "costMs": 365.503372910698,
+            "label": "/*/*/commit/#",
+            "measured": true,
+            "requests": 116,
+            "totalMs": 43213.85
+          },
+          {
+            "costMs": 1508.6910714285714,
+            "label": "/*/*/archive/#.tar.gz",
+            "measured": true,
+            "requests": 15,
+            "totalMs": 19802.1375
+          },
+          {
+            "costMs": 534.2260294117647,
+            "label": "/*/*/blame/#/src/main.rs",
+            "measured": true,
+            "requests": 34,
+            "totalMs": 18616.125
+          },
+          {
+            "costMs": 63.32556818181818,
+            "label": "/*/*",
+            "measured": true,
+            "requests": 88,
+            "totalMs": 6136.3
+          },
+          {
+            "costMs": 38.54295834978471,
+            "label": "/",
+            "measured": true,
+            "requests": 50,
+            "totalMs": 2086.125
+          },
+          {
+            "costMs": 1936.0625,
+            "label": "/barbara/compiler/archive/#.tar.gz",
+            "measured": true,
+            "requests": 1,
+            "totalMs": 1936.0625
+          },
+          {
+            "costMs": 502.0625,
+            "label": "/dennis/atlas/blame/#/src/main.rs",
+            "measured": true,
+            "requests": 3,
+            "totalMs": 1506.1875
+          },
+          {
+            "costMs": 1505.0625,
+            "label": "/ada/compiler/archive/#.tar.gz",
+            "measured": true,
+            "requests": 1,
+            "totalMs": 1505.0625
+          }
+        ],
+        "strangersBudgetLeft": 1
+      }
+    }
+  ],
+  "memory": null
+}

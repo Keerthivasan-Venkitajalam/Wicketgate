@@ -1,49 +1,17 @@
-//! Sends the site no more requests at once than it can work on.
-//!
-//! The rest line up here, where the light and the trusted can go first. In the site's own
-//! queue they could not, and everything would look equally slow.
+//! Holds requests back until it is their turn. The order is `wicketgate_core::line`'s business;
+//! this is the part that waits.
 
-use std::cmp::Ordering;
-use std::collections::BinaryHeap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use tokio::sync::oneshot;
+use wicketgate_core::line::{Line, hold_ms};
 
-use crate::gate::{LIGHT_MS, Lane};
-
-struct Waiting {
-    /// Milliseconds since the start; the earliest goes first.
-    due: f64,
-    call: oneshot::Sender<()>,
-}
-
-impl PartialEq for Waiting {
-    fn eq(&self, other: &Self) -> bool {
-        self.due == other.due
-    }
-}
-impl Eq for Waiting {}
-impl PartialOrd for Waiting {
-    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
-        Some(self.cmp(other))
-    }
-}
-impl Ord for Waiting {
-    fn cmp(&self, other: &Self) -> Ordering {
-        other.due.total_cmp(&self.due)
-    }
-}
-
-struct Inner {
-    working: u32,
-    line: BinaryHeap<Waiting>,
-}
+use crate::gate::Lane;
 
 pub struct Slots {
-    size: u32,
     start: Instant,
-    inner: Mutex<Inner>,
+    line: Mutex<Line<oneshot::Sender<()>>>,
 }
 
 /// Permission to use the site. Given back when dropped.
@@ -61,36 +29,31 @@ impl Drop for Slot {
 
 impl Slots {
     pub fn new(capacity: f64) -> Self {
-        Self { size: (capacity.ceil() as u32).max(1), start: Instant::now(), inner: Mutex::new(Inner { working: 0, line: BinaryHeap::new() }) }
+        Self { start: Instant::now(), line: Mutex::new(Line::new(capacity)) }
     }
 
-    fn lock(&self) -> MutexGuard<'_, Inner> {
-        self.inner.lock().unwrap_or_else(PoisonError::into_inner)
+    fn lock(&self) -> MutexGuard<'_, Line<oneshot::Sender<()>>> {
+        self.line.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     pub fn working(&self) -> u32 {
-        self.lock().working
+        self.lock().working()
     }
 
     /// Takes a slot at once, whether or not one is free.
     pub fn force(self: &Arc<Self>) -> Slot {
-        let mut inner = self.lock();
-        inner.working += 1;
-        Slot { slots: self.clone(), company: inner.working }
+        let company = self.lock().force();
+        Slot { slots: self.clone(), company }
     }
 
     pub async fn enter(self: &Arc<Self>, lane: Lane, cost_ms: f64) -> Slot {
         let mut called = {
-            let mut inner = self.lock();
-            if cost_ms <= LIGHT_MS || inner.working < self.size {
-                inner.working += 1;
-                return Slot { slots: self.clone(), company: inner.working };
+            let mut line = self.lock();
+            if let Some(company) = line.enter(cost_ms) {
+                return Slot { slots: self.clone(), company };
             }
             let (call, called) = oneshot::channel();
-            // Dear requests from unknown visitors can wait longest; nobody waits for ever,
-            // because everyone who comes later is due later.
-            let due = self.start.elapsed().as_secs_f64() * 1000.0 + cost_ms * urgency(lane);
-            inner.line.push(Waiting { due, call });
+            line.wait(self.start.elapsed().as_secs_f64() * 1000.0, lane, cost_ms, call);
             Ticket { slots: self.clone(), called: Some(called) }
         };
         called.wait().await;
@@ -98,25 +61,14 @@ impl Slots {
     }
 
     fn release(&self) {
-        let mut inner = self.lock();
-        inner.working = inner.working.saturating_sub(1);
-        while inner.working < self.size {
-            let Some(next) = inner.line.pop() else { break };
+        let mut line = self.lock();
+        line.leave();
+        while let Some(call) = line.call() {
             // Those who left in the meantime do not answer.
-            if next.call.send(()).is_ok() {
-                inner.working += 1;
+            if call.send(()).is_err() {
+                line.leave();
             }
         }
-    }
-}
-
-fn urgency(lane: Lane) -> f64 {
-    match lane {
-        Lane::Open | Lane::Regular => 1.0,
-        Lane::Newcomer => 2.0,
-        Lane::Search | Lane::Assistant => 3.0,
-        Lane::Stranger => 4.0,
-        Lane::Collector | Lane::Impostor => 8.0,
     }
 }
 
@@ -146,10 +98,9 @@ impl Drop for Ticket {
     }
 }
 
-/// How long one request may hold its slot. Pages that wait for something else, such as
-/// long polling, must not keep everyone out.
+/// How long one request may hold its slot.
 pub fn hold(cost_ms: f64) -> Duration {
-    Duration::from_secs_f64((cost_ms * 3.0 / 1000.0).clamp(1.0, 8.0))
+    Duration::from_secs_f64(hold_ms(cost_ms) / 1000.0)
 }
 
 #[cfg(test)]

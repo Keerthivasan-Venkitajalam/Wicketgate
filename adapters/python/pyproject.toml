@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "wicketgate"
 version = "0.1.0"
-description = "Cost-aware rate limiting for Python apps: a lightweight WSGI/ASGI sibling of the Wicketgate reverse proxy. Keeps a site usable under crawler load with no CAPTCHA, no client JavaScript, no account."
+description = "Wicketgate inside a Python app, as WSGI or ASGI middleware. Learns what each page costs, and lets people read on while crawlers wait."
 readme = "README.md"
 requires-python = ">=3.8"
 license = { text = "MIT" }

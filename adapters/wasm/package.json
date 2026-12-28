@@ -1,7 +1,7 @@
 {
   "name": "@wicketgate/wasm",
   "version": "0.1.0",
-  "description": "wicketgate-core, the small Wicketgate gate, compiled to WebAssembly for Node, Deno, Bun and browsers.",
+  "description": "The engine of Wicketgate compiled to WebAssembly, for Node, Deno, Bun and browsers.",
   "keywords": [
     "wasm",
     "webassembly",
@@ -24,9 +24,7 @@
   "types": "./pkg/wicketgate_wasm.d.ts",
   "files": [
     "pkg",
-    "src",
-    "Cargo.toml",
-    "build.sh",
+    "pkg-web",
     "README.md",
     "LICENSE"
   ],
@@ -34,9 +32,7 @@
     "node": ">=18"
   },
   "scripts": {
-    "build": "wasm-pack build --target nodejs",
-    "build:web": "wasm-pack build --target web --out-dir pkg-web",
-    "build:bundler": "wasm-pack build --target bundler --out-dir pkg-bundler",
+    "build": "bash build.sh",
     "test": "node --test test/gate.test.cjs"
   },
   "repository": {
@@ -48,5 +44,15 @@
   "bugs": {
     "url": "https://github.com/Keerthivasan-Venkitajalam/Wicketgate/issues"
   },
-  "__note__": "The shippable npm package is the generated pkg/ directory, which wasm-pack writes with its own package.json next to the .wasm. This top-level manifest is the source/build manifest: it documents how to produce pkg/ (npm run build) and how to run the tests against it (npm test)."
+  "exports": {
+    ".": {
+      "types": "./pkg/wicketgate_wasm.d.ts",
+      "node": "./pkg/wicketgate_wasm.js",
+      "default": "./pkg-web/wicketgate_wasm.js"
+    },
+    "./web": {
+      "types": "./pkg-web/wicketgate_wasm.d.ts",
+      "default": "./pkg-web/wicketgate_wasm.js"
+    }
+  }
 }

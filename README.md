@@ -39,20 +39,6 @@ It does not try to guess who is human.
 
 <sub>The dashboard: what each page costs, who is waiting, and why each request was let in or not. Returning visitors pass through while crawler requests take turns outside.</sub>
 
-## What's in this repository
-
-The gate is the centre of it, and most of this README is about the gate. Around it, this repository is a small self-hosted security platform — one Cargo workspace, plus a set of standalone demonstrations — where each piece feeds the next:
-
-- **`wicketgate`** — the gate itself, the reverse proxy described below: cost-aware rate limiting, decoys, a response cache, a short-list WAF, and `wicketgate audit`.
-- **[`wicketgate-audit`](wicketgate-audit/)** — the one-shot security scan behind `wicketgate audit` (leaked bait paths, missing security headers, exposed source maps, secrets shipped to the browser), pulled out as a library so other tools can run the exact same check rather than shell out to the CLI.
-- **[`wicketgate-core`](wicketgate-core/)** — a smaller, simpler gate as a pure Rust crate that compiles to WebAssembly, for places the proxy can't run. It counts requests in flight, while the proxy budgets seconds of server time, and the [benchmarks](docs/benchmarks/) were not measured on it.
-- **[`courier`](courier/)** — `git push` to deploy, self-hosted. Every app it deploys is automatically fronted by its own Wicketgate instance, and audited with `wicketgate-audit` the moment it goes live — the result shows up in your `git push` output.
-- **[`wicketgate-web`](wicketgate-web/)** — a browser front door for the audit: a small HTTP service where anyone pastes a URL and gets the security report back as a page, plus a JSON API. The read-only scan, usable without installing anything; ships a [Dockerfile and deploy guide](wicketgate-web/DEPLOY.md).
-- **[`adapters/`](adapters/)** — the gate carried beyond the Rust proxy. In-process middleware: [`@wicketgate/node`](adapters/node/) (Express, Fastify, Koa, raw `http`) and a pure-stdlib [Python package](adapters/python/) (WSGI for Flask/Django, ASGI for FastAPI/Starlette) — honest reimplementations of the idea in those languages. And two that run `wicketgate-core`: a [Cloudflare Worker](adapters/cloudflare/) that fronts your origin **at the edge**, keeping the shared budget in a Durable Object, and [`@wicketgate/wasm`](adapters/wasm/), `wicketgate-core` compiled to WebAssembly for Node, Deno, Bun and the browser. None of the four has been load-tested the way the proxy has.
-- **[`shields`](shields/)** — format-specific hardening for code that ships to someone else's machine, where a reverse proxy can't reach: an Electron app, a native binary, an Android build, a Flutter build. Each is a measured demonstration with its own before/after evidence, not a feature of the gate.
-
-Everything a user runs in anger — the gate, the audit, the deploy tool, the web audit — is real and tested. The Node and Python adapters are honest reimplementations of the gate's idea; the Cloudflare Worker and the WASM package run `wicketgate-core`, the smaller gate, and not the engine inside the proxy. The shields are honest demonstrations: casual-grade, measured against the real extraction tools, and clear about [the one ceiling they all share](shields/README.md#the-one-ceiling-all-four-share).
-
 ## Try it in a minute
 
 ```sh
@@ -155,7 +141,7 @@ These combine well. A proof of work in front of Wicketgate lowers the number of 
 2. **A budget of time.** Two workers at 70 % give 1.4 seconds of work per second. Each request is charged what its shape costs. The dearer the page, the fuller the budget has to be, so heavy pages stop first.
 3. **A short line.** Only `capacity` requests reach the site at once. Light pages and returning visitors go to the front. When a visitor leaves, their request is cancelled.
 4. **Waiting instead of testing.** A stranger who has to wait gets a small HTML page that continues by itself. A signed cookie remembers how long they have waited, and the longer they wait the easier they get in, so nobody is overtaken forever.
-5. **Bots that say who they are** are checked against the address lists that Google, Microsoft, Apple, OpenAI, Anthropic, Perplexity, DuckDuckGo, Mistral and Common Crawl publish, and by [Web Bot Auth](https://datatracker.ietf.org/wg/webbotauth/about/) signatures. A false Googlebot is refused. Search engines and assistants go before strangers; crawlers that collect training data share a small part of the budget, or none (`collectors = "block"`).
+5. **Bots that say who they are** are checked against the address lists that Google, Microsoft, Apple, OpenAI, Anthropic, Perplexity, DuckDuckGo, Mistral and Common Crawl publish, and by [Web Bot Auth](https://datatracker.ietf.org/wg/webbotauth/about/) signatures. When protecting, a false Googlebot is refused. Search engines and assistants go before strangers; crawlers that collect training data share a small part of the budget, or none (`collectors = "block"`).
 
 `robots.txt`, `/.well-known/`, git clone, fetch and push, and Git LFS never wait. More in [docs/design.md](docs/design.md).
 
@@ -167,7 +153,7 @@ Once a path is confirmed safe, Wicketgate serves a small, freshly generated fake
 
 This only holds when the gate is actually enforcing (`mode = "protect"`): while observing, decoys still serve (there is no risk in that) but a caught attacker is only logged, the same way the rest of Wicketgate never blocks before you ask it to.
 
-**What the evidence says**, and what it does not: planted decoys measurably cut real break-ins in one study ([26 of 40 down to 5 of 40, and 20 of 40 to zero for a second attacker](https://arxiv.org/html/2611.07611)), while a harder one found static decoys alone still let [18 of 45 attacks through](https://arxiv.org/html/2607.26998v1). Anthropic found planted fake credentials would have stopped [93% of recorded AI agent sandbox escapes](https://www.anthropic.com/research/honeytokens) in a replay. None of this has been measured against ordinary scrapers, and decoys do nothing against a denial-of-service flood — that is what the rest of Wicketgate is for. More in [docs/decoys-plan.md](docs/decoys-plan.md).
+**What the evidence says**, and what it does not: planted decoys measurably cut real break-ins in one study ([26 of 40 down to 5 of 40, and 20 of 40 to zero for a second attacker](https://arxiv.org/html/2611.07611)), while a harder one found static decoys alone still let [18 of 45 attacks through](https://arxiv.org/html/2607.26998v1). Anthropic found planted fake credentials would have stopped [93% of recorded AI agent sandbox escapes](https://www.anthropic.com/research/honeytokens) in a replay. None of this has been measured against ordinary scrapers, and decoys do nothing against a flood of requests. The rest of Wicketgate is for that. More in [docs/decoys-plan.md](docs/decoys-plan.md).
 
 ## Audit
 
@@ -175,15 +161,15 @@ This only holds when the gate is actually enforcing (`mode = "protect"`): while 
 wicketgate audit --to https://your-site.example
 ```
 
-A one-shot, read-only report: real leaks (the bait paths above, checked once, by hand, against a site you already run), missing security headers, source maps that hand back your original source, and secret-shaped strings — AWS keys, Google API keys, Stripe live keys, GitHub tokens, Slack tokens, private key blocks, and a generic "secret-ish name holding a token-shaped value" heuristic — sitting in the JavaScript you ship to every visitor's browser. Every finding is redacted to a `first4…last4` preview before it is ever printed. `--json` for a machine-readable report. It is a heuristic scan, not a real HTML or JavaScript parser, and says so where it matters: it can miss a secret built at runtime or a `<script>` tag inserted by other JavaScript, and it can flag a long random-looking test fixture that was never a secret at all.
+A one-shot, read-only report: real leaks (the bait paths above, each asked for once), missing security headers, source maps that hand back your original source, and secret-shaped strings — AWS keys, Google API keys, Stripe live keys, GitHub tokens, Slack tokens, private key blocks, and a generic "secret-ish name holding a token-shaped value" heuristic — sitting in the JavaScript you ship to every visitor's browser. Every finding is redacted to a `first4…last4` preview before it is ever printed. `--json` for a machine-readable report. It is a heuristic scan, not a real HTML or JavaScript parser, and says so where it matters: it can miss a secret built at runtime or a `<script>` tag inserted by other JavaScript, and it can flag a long random-looking test fixture that was never a secret at all.
 
 ## Cache
 
-Off by nothing in particular — it only ever does something when your own site's responses already say `Cache-Control: public, max-age=N` (`cache_mb = 0` turns it off regardless). A request carrying `Authorization` or a cookie never reads from, or writes to, the cache, so one visitor's answer can never reach another by mistake. A fresh hit costs the origin nothing at all; a stale one is still answered at once while a direct fetch refreshes it in the background, the same pattern the decoy patrol already uses to check a bait path. More in [docs/design.md](docs/design.md#cache-cachers).
+On by default, but it only keeps answers that your own site marks `Cache-Control: public, max-age=N`. `cache_mb = 0` turns it off. A request carrying `Authorization` or a cookie never reads from, or writes to, the cache, so one visitor's answer can never reach another by mistake. A fresh hit costs the origin nothing at all; a stale one is still answered at once while a direct fetch refreshes it in the background, the same pattern the decoy patrol already uses to check a bait path. More in [docs/design.md](docs/design.md#cache-cachers).
 
 ## WAF
 
-A short, named-as-incomplete list of structural attack patterns — path traversal, a null byte, an unobfuscated Log4Shell payload, a handful of SQL injection tautologies and timing probes — refused before anything else even looks at the request, decoys included. `waf = false` turns it off. This is not OWASP CRS and does not try to be: a handful of patterns that are each almost certainly right, rather than hundreds that need their own tuning pass. More in [docs/design.md](docs/design.md#waf-wafrs).
+A short, deliberately incomplete list of attack patterns: path traversal, a null byte, a Log4Shell payload, and a handful of SQL injection tautologies and timing probes. Requests that match are refused before anything else looks at them, decoys included. In observe mode they are only counted. `waf = false` turns it off. This is not OWASP CRS and does not try to be: a handful of patterns that are each almost certainly right, rather than hundreds that need their own tuning pass. More in [docs/design.md](docs/design.md#waf-wafrs).
 
 ## What it does not do
 
@@ -193,7 +179,7 @@ A short, named-as-incomplete list of structural attack patterns — path travers
 - **Someone new can wait while the site is under load,** usually about four seconds and sometimes longer. Visitors without cookies wait more often.
 - **Command-line tools that are not git** get `429` with `Retry-After` when there is no time. Add their paths to `open`.
 - It is not protection against denial-of-service attacks that fill your network.
-- It is new. I have tested the release binary with simulated crowds ([benchmarks](docs/benchmarks/)) and generated logs, not yet on a busy public site. Start in observe mode.
+- It is new. The release binary has been tested with simulated crowds ([benchmarks](docs/benchmarks/)) and generated logs, not yet on a busy public site. Start in observe mode.
 
 ## Speed and size
 
@@ -203,21 +189,36 @@ On a Windows laptop, with an 8 KB page and 64 connections, it passes about 26,00
 
 Addresses are kept in memory only, shortened before they are shown, and never written to disk. While the site is quiet no cookie is set. The cookie holds a random number, a time and a signature. Nothing is sent anywhere: the only outgoing requests, apart from those to your site, fetch the public bot lists and signing keys once a day (`fetch_lists = false` turns off the lists, an empty `signed_agents` the keys). With `decoys = true`, Wicketgate also asks your own site directly, every so often, whether a handful of bait paths are still safe to fake — never a third party.
 
+## What's in this repository
+
+Most of this page is about the proxy. These are the other parts:
+
+| | |
+|---|---|
+| [`wicketgate-core`](wicketgate-core/) | The engine: what a page costs, the budget of time and the waiting line. The proxy and all adapters but the Python one run on it |
+| [`adapters/node`](adapters/node/) | Middleware for Express, Fastify, Koa and `node:http`, for apps that cannot have a proxy in front |
+| [`adapters/python`](adapters/python/) | The same for WSGI (Flask, Django) and ASGI (FastAPI, Starlette), in plain Python |
+| [`adapters/cloudflare`](adapters/cloudflare/) | A Cloudflare Worker. Tested in Cloudflare's runtime on one computer, not on Cloudflare |
+| [`adapters/wasm`](adapters/wasm/) | The engine as WebAssembly, for Node, Deno, Bun and browsers |
+| [`wicketgate-audit`](wicketgate-audit/) | The scan behind `wicketgate audit`, as a Rust library |
+| [`wicketgate-web`](wicketgate-web/) | The same scan as a web page and a JSON API, with a [Dockerfile and a guide](wicketgate-web/DEPLOY.md) |
+| [`courier`](courier/) | Deploys apps with `git push`. Each one gets a Wicketgate in front and is audited when it goes live |
+| [`shields`](shields/) | Four experiments that make shipped apps harder to take apart: Electron, native, Android and Flutter. They have nothing to do with the proxy, and they [only slow people down](shields/README.md#the-one-ceiling-all-four-share) |
+
+The adapters decide as the proxy does, and recordings of its decisions keep them to it. They have no bot
+checks, decoys, cache, WAF or dashboard. None of them is on npm or PyPI yet. Under the
+same simulated flood, people opened 51 to 58 pages with each version of the gate, the proxy included, and at
+most 8 without ([benchmarks](docs/benchmarks/#the-adapters)).
+
 ## Roadmap
 
-What exists today: the gate, decoys, a cache, a short-list WAF, and `wicketgate audit`, a one-shot scan for real leaks, missing security headers, exposed source maps and secrets shipped in your own JavaScript. All of it runs as one program, with one dashboard.
+Everything above exists today. Still missing:
 
-Since then, two of the items that used to sit here as "later" have been built, and both followed the same rule this project holds itself to — nothing claimed without measured evidence:
+- **Measurements from a busy public site.** Everything here is simulated.
+- **A run on Cloudflare itself**, and packages on npm and PyPI.
+- **Bot checks in the adapters.** They treat crawlers that say who they are as strangers.
 
-- **[Courier](courier/)**, a self-hosted `git push` deploy tool, now lives in this workspace. It does not try to out-build [Coolify](https://coolify.io/), [Dokku](https://dokku.com/) or [CapRover](https://caprover.com/) at deploy mechanics; its one real differentiator is the thing those don't do — it fronts every app it deploys with Wicketgate automatically and runs `wicketgate-audit` against it on every push, with no reverse-proxy setup by the app owner. It is tested end to end against a real `git` client and a real Wicketgate process.
-- **[Shields](shields/)** now exist for the four reverse-engineering targets that used to be listed here as deliberately unbuilt: a shipped Electron app ([ASAR](shields/electron-asar/)), a [native binary](shields/native/), an [Android build](shields/android/) (DEX bytecode) and a [Flutter build](shields/flutter/) (Dart AOT). Each is built for real and measured against the real extraction tool for its format — `asar extract`, a strings/disassembly scan, `baksmali`, a snapshot scan — with the before/after output in its own README, in the spirit of [`bla`](https://github.com/qybaihe/bla), which built and measured format-specific shields one at a time. They are honest about scope: each is a casual-grade demonstration, not a production feature of the gate, and all four share one ceiling — [you can decrypt anything you can run](shields/README.md#the-one-ceiling-all-four-share). That caveat is stated as plainly in each shield's README as the measured wins are.
-
-- **The audit grew into a service, and the gate into something you can embed.** `wicketgate-audit` now also checks Subresource Integrity, mixed content, cookie flags, server-version disclosure, and CSP/HSTS strength; [`wicketgate-web`](wicketgate-web/) puts it behind a browser form and a JSON API, deployable from a [Dockerfile](wicketgate-web/DEPLOY.md); and the [`adapters/`](adapters/) carry the cost-aware gate into Node (Express, Fastify, Koa, raw `http`) and Python (WSGI and ASGI) as in-process middleware. Each adapter's README says plainly that it is an honest, tested re-implementation of the idea — not the measured Rust proxy, and without the bot-list checks, decoys, cache or WAF.
-- **A smaller gate runs beyond the Rust proxy.** The edge adapter that used to sit in this list as unbuilt now exists: [`wicketgate-core`](wicketgate-core/) is a simpler version of the decision logic as a pure crate that compiles to WebAssembly, and on top of it a [Cloudflare Worker](adapters/cloudflare/) runs it **at the edge** (shared budget in a Durable Object) while [`@wicketgate/wasm`](adapters/wasm/) ships the same core to Node, Deno, Bun and the browser. Both are checked by compiling to `wasm32`, a passing `wrangler` dry-run build, and a Node test suite against the wasm. An earlier version of this page said they run the proxy's own engine. They don't: the proxy budgets seconds of server time, and `wicketgate-core` counts requests in flight.
-
-Still genuinely not attempted: a WASM *hardening* shield (for shipped WebAssembly binaries — distinct from the core's own WASM build above), and wiring the shields into a single packaging command rather than four separate demonstrations. Those would each need their own measured evidence before this README says they work — the same bar the pieces above had to clear.
-
-**What Wicketgate is not trying to be**: a free replacement for Cloudflare or Vercel in full. Their core value — a global network of data centers with anycast routing, which is how a terabit DDoS attack gets absorbed before it reaches you — is physical infrastructure, not software, and no amount of code run on your own server reproduces it. The pieces above are the self-hosted, single-server subset of that value that software actually can provide.
+Wicketgate is not trying to replace Cloudflare. A network of data centres can absorb an attack that would fill your line. A program on your own server cannot.
 
 ## Contributing
 

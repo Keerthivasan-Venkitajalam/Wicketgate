@@ -5,7 +5,14 @@
 - [A website](https://keerthivasan-venkitajalam.github.io/Wicketgate/) with recordings of the real program, a simulation that runs the gate's own code in the page, and charts drawn from the raw benchmark files
 - A [film, a picture and the words that go with them](promo/), with everything needed to make them again
 - Sixteen more crowds in the [benchmarks](docs/benchmarks/#sixteen-crowds)
-- Corrected: the documentation said `wicketgate-core`, the Cloudflare Worker and the WebAssembly package run the proxy's own engine. They run a smaller gate that counts requests in flight, and the benchmarks were not measured on it
+- **One engine everywhere.** The cost model, the budget of time and the waiting line moved out of the proxy into [`wicketgate-core`](wicketgate-core/), and the proxy, the Node package, the Cloudflare Worker and the WebAssembly package all run it. Before, the adapters had a smaller gate that counted requests in flight and could not hold a request back. The proxy decides as it did in 0.1.0: recordings of that version have to match to the last bit
+- The Python package is rewritten on the same rules and held to the same recordings
+- **Changed in the adapters:** the options are now those of the proxy (`capacity`, `mode`, `secret`, `target`, `strangers`, `open` and so on), they start by observing, and requests can stand in line. The options and classes of 0.1.0 are gone. Their READMEs list the new ones
+- The Cloudflare Worker no longer has `GATE_SHARD`: several objects would each have handed out the whole budget. Without `WICKET_SECRET` it signs with a random key instead of a public one
+- The adapters measured under the same simulated crowds as the proxy: [results](docs/benchmarks/#the-adapters)
+- `loadtest --gate` puts another program in front of the simulated site. The two halves of a run no longer share a site, and connections are reset so that they do not pile up and stall Windows
+- Tests that throw random crowds at the engine and check what it promises, and two limits of the budget that they brought to light, now in [docs/design.md](docs/design.md#known-weaknesses)
+- Corrected: earlier documentation said that the adapters ran the proxy's own engine, and that the Node package can be installed from npm. The first was not true until now, the second is not true yet
 
 ## 0.1.0 – 2026-12-27
 
