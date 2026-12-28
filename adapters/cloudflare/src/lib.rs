@@ -1,457 +1,354 @@
-//! # wicketgate-cloudflare — a gate at the edge
+//! Wicketgate as a Cloudflare Worker. The decisions are made by `wicketgate-core`, the engine of
+//! the proxy, compiled to WebAssembly.
 //!
-//! A Cloudflare Worker, written in Rust and compiled to WebAssembly, that fronts
-//! an origin and applies Wicketgate's **cost-aware admission** using
-//! [`wicketgate_core`]. That is a smaller gate than the one in the native Rust
-//! proxy: it counts requests in flight, where the proxy budgets seconds of server
-//! time, and the published benchmarks were not measured on it.
-//!
-//! ## How the shared budget is made real
-//!
-//! Wicketgate rations by a *shared* budget: the number of requests in flight and
-//! the learned per-route cost must be counted in **one** place, or the gate is
-//! blind. A Worker, though, runs as many short-lived isolates spread across the
-//! globe; nothing is shared between them. So the budget lives in a single
-//! **Durable Object** ([`GateObject`]) that owns one [`Gate`]. Every edge request
-//! asks that one object for a decision, which is what makes the rationing *real*
-//! rather than per-isolate guesswork.
-//!
-//! The honest tradeoff: each request now takes a hop to the Durable Object. See
-//! `README.md` for the full discussion.
-//!
-//! ## Request flow
-//!
-//! 1. The `fetch` handler receives the client request.
-//! 2. It asks the Durable Object (via a tiny internal request carrying the
-//!    method, path and `Cookie`) for a [`Decision`].
-//! 3. **Gated** → the Durable Object has already built the 503 waiting-page
-//!    response (status, `Retry-After`, `Set-Cookie`, no-JS body); the Worker
-//!    relays it straight to the client.
-//! 4. **Allowed** → the Worker fetches the configured `ORIGIN`, measures how long
-//!    it took, returns the origin response to the client, and — without blocking
-//!    that response (`ctx.wait_until`) — reports the elapsed time back to the
-//!    Durable Object so the route's EWMA cost and the in-flight count are updated.
-//!
-//! Open paths, returning visitors (valid signed cookie) and cheap routes all pass
-//! per the core's decision, exactly as in every other Wicketgate adapter.
+//! A budget only means something if it is counted in one place, and a Worker runs in many. So
+//! one Durable Object, [`Gate`], holds the engine and the waiting line for the whole site. The
+//! Worker asks it about every request, and the answer is slow to come if the request has to
+//! stand in line. Then the Worker fetches the page from the origin and reports what it cost.
 
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 use std::collections::HashMap;
+use std::rc::Rc;
+use std::time::Duration;
 
-use wicketgate_core::{Admission, Config, Cost, Decision, Gate, Mode};
+use futures_util::future::{Either, select};
+use js_sys::{Function, Promise, Reflect, Uint8Array};
+use wasm_bindgen::{JsCast, JsValue};
+use wasm_bindgen_futures::JsFuture;
+use wicketgate_core::pass::split_cookies;
+use wicketgate_core::{Act, Door, Limits, Settings, Signer, Visit};
 use worker::*;
 
-/// Durable Object binding name (see `wrangler.toml`).
-const GATE_BINDING: &str = "GATE";
-/// Scheme + host for the internal Worker→Durable-Object requests. The host is
-/// arbitrary and never leaves the edge; only the path and a few `x-wg-*` headers
-/// carry meaning.
-const INTERNAL_ORIGIN: &str = "https://wicketgate.internal";
+/// A visitor who leaves is not always noticed, and a Worker may be stopped at any time. After
+/// this long the gate stops counting a request it has heard nothing more about.
+const FORGET_MS: f64 = 60_000.0;
 
-/// Last-resort cookie-signing key, used only when `WICKET_SECRET` is unset. It is
-/// public and therefore **insecure** — a loud `console_error` is logged. Always
-/// set a real secret in production (`wrangler secret put WICKET_SECRET`).
-const DEV_SECRET: &[u8] = b"wicketgate-INSECURE-dev-secret-set-WICKET_SECRET";
-
-// ===========================================================================
-// The Durable Object: the single shared gate.
-// ===========================================================================
-
-/// Owns one [`Gate`] — the shared in-flight budget and the learned per-route cost
-/// table — for every request routed through one shard (by default, all of them).
-///
-/// The core is `&mut self` and single-threaded; a Durable Object is likewise
-/// single-threaded, so the [`Gate`] sits behind a [`RefCell`] and no locks are
-/// needed. Admissions handed out on `/decide` are parked in `inflight` until the
-/// matching `/finish` arrives, so `on_finish` runs against the same gate instance
-/// that admitted the request.
+/// The one gate of the site. It lives in memory: when Cloudflare moves or restarts the object,
+/// it starts to learn again.
 #[durable_object]
-pub struct GateObject {
-    /// Durable Object runtime state (used for its id in the stats endpoint).
-    state: State,
-    /// The one shared gate. `RefCell` because the core takes `&mut self` while the
-    /// trait's `fetch` takes `&self`.
-    gate: RefCell<Gate>,
-    /// Cookie-signing secret, read once at construction.
-    secret: Vec<u8>,
-    /// Admissions awaiting their `on_finish`, keyed by a per-DO sequence number.
-    inflight: RefCell<HashMap<u64, Admission>>,
-    /// Monotonic sequence used both for admission ids and for cookie nonces.
-    seq: Cell<u64>,
-    /// Random base mixed into each cookie nonce. Unpredictability here is not a
-    /// security property — the cookie's unforgeability comes entirely from the
-    /// HMAC over `v1.<issued>.<nonce>` keyed by `secret` — the nonce only has to
-    /// vary so two cookies minted in the same millisecond differ.
-    nonce_seed: u64,
+pub struct Gate {
+    door: RefCell<Door>,
+    /// The name the Worker gave a request, and the door's.
+    tokens: RefCell<HashMap<String, u32>>,
+    /// Lets go of a request that stands in line.
+    line: RefCell<HashMap<u32, Function>>,
 }
 
-impl DurableObject for GateObject {
-    fn new(state: State, env: Env) -> Self {
-        let config = config_from_env(&env);
-        let secret = secret_from_env(&env);
-        Self {
-            state,
-            gate: RefCell::new(Gate::new(config)),
-            secret,
-            inflight: RefCell::new(HashMap::new()),
-            seq: Cell::new(0),
-            nonce_seed: random_seed(),
-        }
+impl DurableObject for Gate {
+    fn new(_state: State, env: Env) -> Self {
+        let mut seed = [0; 8];
+        random(&mut seed);
+        let door = Door::new(settings(&env), signer(&env), u64::from_le_bytes(seed), now());
+        Self { door: RefCell::new(door), tokens: RefCell::default(), line: RefCell::default() }
     }
 
     async fn fetch(&self, req: Request) -> Result<Response> {
         match req.path().as_str() {
-            "/decide" => self.decide(&req),
-            "/finish" => self.finish(&req),
-            "/stats" => self.stats_response(),
-            other => Response::error(format!("wicketgate DO: unknown path {other}"), 404),
+            "/arrive" => self.arrive(&req).await,
+            "/done" => self.done(&req),
+            "/stats" => {
+                let json = self.door.borrow_mut().stats(now()).json();
+                Ok(ResponseBuilder::new().with_header("content-type", "application/json")?.fixed(json.into_bytes()))
+            }
+            _ => Response::error("not found", 404),
         }
     }
 }
 
-impl GateObject {
-    /// Next sequence number (admission id + nonce source).
-    fn next_seq(&self) -> u64 {
-        let n = self.seq.get();
-        self.seq.set(n.wrapping_add(1));
-        n
-    }
-
-    /// Run one gate decision. Reads method/path/cookie from `x-wg-*` headers and
-    /// the forwarded `Cookie`. On `Allow`, parks the admission and returns an
-    /// empty 200 carrying `x-wg-id`. On `Gate`, returns the fully-formed 503
-    /// waiting-page response for the Worker to relay verbatim.
-    fn decide(&self, req: &Request) -> Result<Response> {
-        let headers = req.headers();
-        let method = headers.get("x-wg-method")?.unwrap_or_else(|| "GET".to_string());
-        let path = headers.get("x-wg-path")?.unwrap_or_else(|| "/".to_string());
-        let cookie = headers.get("cookie")?;
-
-        let now_ms = Date::now().as_millis();
-        let seq = self.next_seq();
-        let nonce = self.nonce_seed ^ seq;
-
-        let (decision, admission) = self.gate.borrow_mut().on_request(
-            &method,
-            &path,
-            cookie.as_deref(),
-            now_ms,
-            &self.secret,
-            nonce,
-        );
-
-        match decision {
-            Decision::Allow => {
-                let admission = admission.expect("Allow always carries an Admission");
-                self.inflight.borrow_mut().insert(seq, admission);
-                let mut resp = Response::empty()?.with_status(200);
-                resp.headers_mut().set("x-wg-id", &seq.to_string())?;
-                Ok(resp)
+impl Gate {
+    async fn arrive(&self, req: &Request) -> Result<Response> {
+        let h = req.headers();
+        let header = |name: &str| h.get(name).ok().flatten();
+        let id = header("x-gate-id").unwrap_or_default();
+        let target = header("x-gate-url").unwrap_or_default();
+        let (path, query) = target.split_once('?').map_or((target.as_str(), None), |(p, q)| (p, Some(q)));
+        let greeting = self.door.borrow_mut().arrive(&Visit {
+            now_ms: now(),
+            unix_s: Date::now().as_millis() / 1000,
+            method: &header("x-gate-method").unwrap_or_default(),
+            path,
+            query,
+            ip: header("x-gate-ip").and_then(|s| s.parse().ok()),
+            user_agent: &header("user-agent").unwrap_or_default(),
+            accept: header("accept").as_deref(),
+            cookie: header("cookie").as_deref(),
+            https: header("x-gate-https").is_some(),
+            lane: None,
+        });
+        let answer = match greeting.act {
+            Act::Go(token) => {
+                self.tokens.borrow_mut().insert(id, token);
+                ResponseBuilder::new().with_status(204)
             }
-            Decision::Gate { status, retry_after_secs, set_cookie, body, content_type } => {
-                let mut resp = Response::from_html(body)?.with_status(status);
-                let h = resp.headers_mut();
-                h.set("content-type", content_type)?;
-                h.set("retry-after", &retry_after_secs.to_string())?;
-                if let Some(cookie) = set_cookie {
-                    h.set("set-cookie", &cookie)?;
+            Act::Line(token) => {
+                self.tokens.borrow_mut().insert(id, token);
+                self.stand_in_line(token).await;
+                ResponseBuilder::new().with_status(204)
+            }
+            Act::Reply(reply) => {
+                let mut answer = ResponseBuilder::new().with_status(reply.status);
+                for (name, value) in &reply.headers {
+                    answer = answer.with_header(name, value)?;
                 }
-                Ok(resp)
+                self.wake();
+                return Ok(answer.fixed(reply.body.into_bytes()));
             }
-        }
-    }
-
-    /// Release an admitted request: look it up by `x-wg-id`, fold its measured
-    /// `x-wg-elapsed` latency into the route's EWMA, and drop the in-flight count.
-    fn finish(&self, req: &Request) -> Result<Response> {
-        let headers = req.headers();
-        if let Some(id) = headers.get("x-wg-id")?.and_then(|s| s.parse::<u64>().ok()) {
-            let elapsed_ms = headers
-                .get("x-wg-elapsed")?
-                .and_then(|s| s.parse::<f64>().ok())
-                .unwrap_or(0.0);
-            if let Some(admission) = self.inflight.borrow_mut().remove(&id) {
-                self.gate.borrow_mut().on_finish(admission, elapsed_ms);
-            }
-        }
-        Ok(Response::empty()?.with_status(200))
-    }
-
-    /// A JSON snapshot of the gate's counters and learned route costs. Exposed
-    /// only when `STATS_PATH` is configured on the Worker.
-    fn stats_response(&self) -> Result<Response> {
-        let gate = self.gate.borrow();
-        let s = gate.stats();
-        let mode = match s.mode {
-            Mode::Observe => "observe",
-            Mode::Protect => "protect",
         };
-        let mut routes = String::from("[");
-        for (i, r) in s.routes.iter().enumerate() {
-            if i > 0 {
-                routes.push(',');
+        self.wake();
+        let answer = match greeting.cookie {
+            Some(cookie) => answer.with_header("x-gate-cookie", &cookie)?,
+            None => answer,
+        };
+        Ok(answer.empty())
+    }
+
+    async fn stand_in_line(&self, token: u32) {
+        let turn = Promise::new(&mut |go, _| {
+            self.line.borrow_mut().insert(token, go);
+        });
+        self.wake();
+        let mut turn = JsFuture::from(turn);
+        // Somebody has to look at the clock while people wait, or a request that never ends
+        // would keep its place for ever.
+        while self.line.borrow().contains_key(&token) {
+            let next = self.door.borrow().next_tick().unwrap_or(f64::INFINITY);
+            let pause = Delay::from(Duration::from_millis((next - now()).clamp(1.0, 1000.0) as u64));
+            match select(turn, pause).await {
+                Either::Left(_) => return,
+                Either::Right((_, still)) => turn = still,
             }
-            let cost = match r.cost {
-                Cost::Cheap => "cheap",
-                Cost::Expensive => "expensive",
-            };
-            routes.push_str(&format!(
-                "{{\"shape\":{},\"ewma_ms\":{},\"samples\":{},\"cost\":\"{cost}\"}}",
-                json_string(&r.shape),
-                r.ewma_ms,
-                r.samples,
-            ));
+            self.door.borrow_mut().tick(now());
+            self.wake();
         }
-        routes.push(']');
+    }
 
-        let body = format!(
-            concat!(
-                "{{\"durable_object\":{},\"mode\":\"{}\",\"capacity\":{},\"inflight\":{},",
-                "\"admitted\":{},\"gated\":{},\"would_gate\":{},",
-                "\"by_reason\":{{\"open\":{},\"under_budget\":{},\"cheap\":{},\"returning\":{}}},",
-                "\"routes\":{}}}"
-            ),
-            json_string(&self.state.id().to_string()),
-            mode,
-            s.capacity,
-            s.inflight,
-            s.admitted,
-            s.gated,
-            s.would_gate,
-            s.by_reason.open,
-            s.by_reason.under_budget,
-            s.by_reason.cheap,
-            s.by_reason.returning,
-            routes,
-        );
+    /// The origin has answered, or the visitor has left.
+    fn done(&self, req: &Request) -> Result<Response> {
+        let h = req.headers();
+        let number = |name: &str| h.get(name).ok().flatten().and_then(|s| s.parse::<f64>().ok());
+        let token = h.get("x-gate-id")?.and_then(|id| self.tokens.borrow_mut().remove(&id));
+        if let Some(token) = token {
+            let mut door = self.door.borrow_mut();
+            if let Some(status) = number("x-gate-status") {
+                door.answered(token, status as u16, number("x-gate-ms"), now());
+            }
+            door.finish(token, number("x-gate-bytes").unwrap_or(0.0) as u64, now());
+        }
+        // Forgotten requests have no use for a name.
+        if self.door.borrow_mut().stats(now()).in_flight == 0 {
+            self.tokens.borrow_mut().clear();
+        }
+        if let Some(token) = token
+            && let Some(go) = self.line.borrow_mut().remove(&token)
+        {
+            let _ = go.call0(&JsValue::NULL);
+        }
+        self.wake();
+        Ok(ResponseBuilder::new().with_status(204).empty())
+    }
 
-        let mut resp = Response::ok(body)?;
-        resp.headers_mut().set("content-type", "application/json")?;
-        Ok(resp)
+    /// Lets everyone go whose turn has come.
+    fn wake(&self) {
+        let called = self.door.borrow_mut().called();
+        for token in called {
+            if let Some(go) = self.line.borrow_mut().remove(&token) {
+                let _ = go.call0(&JsValue::NULL);
+            }
+        }
     }
 }
-
-// ===========================================================================
-// The Worker fetch handler.
-// ===========================================================================
 
 #[event(fetch)]
 async fn fetch(req: Request, env: Env, ctx: Context) -> Result<Response> {
-    let Some(origin) = var_string(&env, "ORIGIN") else {
-        return Response::error("wicketgate: ORIGIN is not configured (set it in wrangler.toml [vars])", 500);
+    let Some(origin) = var(&env, "ORIGIN") else {
+        return Response::error("ORIGIN is not set in wrangler.toml", 500);
+    };
+    let url = req.url()?;
+    let gate = Rc::new(env.durable_object("GATE")?.id_from_name("gate")?.get_stub()?);
+    if var(&env, "STATS_PATH").is_some_and(|p| p == url.path()) {
+        return gate.fetch_with_request(Request::new("https://gate/stats", Method::Get)?).await;
+    }
+    let target = url.query().map_or_else(|| url.path().to_owned(), |q| format!("{}?{q}", url.path()));
+
+    let mut id = [0; 16];
+    random(&mut id);
+    let id: Rc<str> = id.iter().map(|b| format!("{b:02x}")).collect::<String>().into();
+    let ask = Request::new("https://gate/arrive", Method::Get)?;
+    let h = ask.headers();
+    h.set("x-gate-id", &id)?;
+    h.set("x-gate-url", &target)?;
+    h.set("x-gate-method", req.method().as_ref())?;
+    if url.scheme() == "https" {
+        h.set("x-gate-https", "1")?;
+    }
+    let ip_header = var(&env, "IP_HEADER").unwrap_or_else(|| "cf-connecting-ip".into());
+    for (from, to) in [(ip_header.as_str(), "x-gate-ip"), ("user-agent", "user-agent"), ("accept", "accept"), ("cookie", "cookie")] {
+        if let Some(value) = req.headers().get(from)? {
+            h.set(to, &value)?;
+        }
+    }
+
+    // What the gate is told once this is over, whichever way it ends.
+    let report = {
+        let gate = gate.clone();
+        move |outcome: Option<(u16, f64, String)>| {
+            let (gate, id) = (gate.clone(), id.clone());
+            ctx.wait_until(async move {
+                let told = async {
+                    let done = Request::new("https://gate/done", Method::Get)?;
+                    done.headers().set("x-gate-id", &id)?;
+                    if let Some((status, ms, bytes)) = outcome {
+                        done.headers().set("x-gate-status", &status.to_string())?;
+                        done.headers().set("x-gate-ms", &ms.to_string())?;
+                        done.headers().set("x-gate-bytes", &bytes)?;
+                    }
+                    gate.fetch_with_request(done).await
+                };
+                if let Err(e) = told.await {
+                    console_error!("could not report to the gate: {e}");
+                }
+            });
+        }
     };
 
-    let url = req.url()?;
-    let path = url.path().to_string();
-    let query = url.query().map(str::to_string);
-
-    // Optional, opt-in JSON stats endpoint.
-    if let Some(stats_path) = var_string(&env, "STATS_PATH") {
-        if path == stats_path {
-            let stub = gate_stub(&env)?;
-            return stub.fetch_with_request(internal_request("/stats")?).await;
+    let mut gone = left(&req);
+    let greeting = match select(Box::pin(gate.fetch_with_request(ask)), gone).await {
+        Either::Left((greeting, still_here)) => {
+            gone = still_here;
+            greeting
         }
-    }
-
-    // --- Ask the single shared gate (Durable Object) for a decision. ---------
-    let stub = gate_stub(&env)?;
-    let mut decide_req = internal_request("/decide")?;
-    {
-        let h = decide_req.headers_mut()?;
-        h.set("x-wg-method", req.method().as_ref())?;
-        h.set("x-wg-path", &path)?;
-        if let Some(cookie) = req.headers().get("cookie")? {
-            h.set("cookie", &cookie)?;
+        Either::Right(_) => {
+            report(None);
+            return Response::empty();
         }
-    }
-    let decide_resp = stub.fetch_with_request(decide_req).await?;
-
-    // Gated → the DO already built the 503 waiting page; relay it verbatim.
-    if decide_resp.status_code() != 200 {
-        return Ok(decide_resp);
-    }
-    let admission_id = decide_resp.headers().get("x-wg-id")?;
-
-    // --- Allowed → forward to the origin, timing the round trip. --------------
-    let mut origin_url = origin.trim_end_matches('/').to_string();
-    origin_url.push_str(&path);
-    if let Some(q) = &query {
-        origin_url.push('?');
-        origin_url.push_str(q);
-    }
+    };
+    let cookie = match greeting {
+        Ok(g) if g.status_code() == 204 => g.headers().get("x-gate-cookie")?,
+        Ok(reply) => return Ok(reply),
+        // A site without its gate is better than a gate without its site.
+        Err(e) => {
+            console_error!("the gate did not answer, letting the request through: {e}");
+            None
+        }
+    };
 
     let mut init = RequestInit::new();
-    init.with_method(req.method());
-    init.with_headers(forwarded_headers(&req));
+    init.with_method(req.method()).with_headers(for_origin(&req)?).with_redirect(RequestRedirect::Manual);
     if let Some(body) = req.inner().body() {
         init.with_body(Some(body.into()));
     }
-    let origin_req = Request::new_with_init(&origin_url, &init)?;
-
-    let start = Date::now().as_millis();
-    let result = Fetch::Request(origin_req).send().await;
-    let elapsed_ms = (Date::now().as_millis().saturating_sub(start)) as f64;
-
-    // Report completion to the gate AFTER the response, so the DO round trip for
-    // on_finish never adds to the client's latency.
-    if let Some(id) = admission_id {
-        let env = env.clone();
-        ctx.wait_until(async move {
-            if let Err(e) = report_finish(&env, &id, elapsed_ms).await {
-                console_error!("wicketgate: on_finish report failed: {e}");
-            }
-        });
-    }
-
-    match result {
-        Ok(resp) => Ok(resp),
-        Err(e) => {
-            console_error!("wicketgate: origin fetch failed: {e}");
-            Response::error("wicketgate: upstream origin fetch failed", 502)
+    let to_origin = Request::new_with_init(&format!("{}{target}", origin.trim_end_matches('/')), &init)?;
+    let (stop, start) = (AbortController::default(), now());
+    let page = Fetch::Request(to_origin);
+    let signal = stop.signal();
+    let answer = match select(Box::pin(page.send_with_signal(&signal)), gone).await {
+        Either::Left((answer, _)) => answer,
+        Either::Right(_) => {
+            stop.abort();
+            report(None);
+            return Response::empty();
         }
+    };
+    let answer = match answer {
+        Ok(answer) => answer,
+        Err(e) => {
+            report(None);
+            console_error!("the origin did not answer: {e}");
+            return Response::error("The site did not answer.", 502);
+        }
+    };
+    let bytes = answer.headers().get("content-length")?.unwrap_or_default();
+    report(Some((answer.status_code(), now() - start, bytes)));
+    let is_page = answer.headers().get("content-type")?.is_some_and(|t| t.starts_with("text/html"));
+    match cookie {
+        Some(cookie) if is_page => {
+            // The headers of a fetched answer cannot be changed, those of a copy can.
+            let headers = answer.headers().clone();
+            headers.append("set-cookie", &cookie)?;
+            Ok(answer.with_headers(headers))
+        }
+        _ => Ok(answer),
     }
 }
 
-// ===========================================================================
-// Helpers: Durable Object plumbing.
-// ===========================================================================
-
-/// A stub for the single shared gate instance. All requests land on one Durable
-/// Object (named by `GATE_SHARD`, default `"global"`) so the budget is shared.
-fn gate_stub(env: &Env) -> Result<Stub> {
-    let namespace = env.durable_object(GATE_BINDING)?;
-    let shard = var_string(env, "GATE_SHARD").unwrap_or_else(|| "global".to_string());
-    namespace.id_from_name(&shard)?.get_stub()
+/// Resolves when the visitor closes the connection. Needs the `enable_request_signal` flag;
+/// without it this never happens, and the gate forgets the request later.
+fn left(req: &Request) -> JsFuture {
+    let signal = req.inner().signal();
+    JsFuture::from(Promise::new(&mut |resolve, _| {
+        if signal.aborted() {
+            let _ = resolve.call0(&JsValue::NULL);
+        }
+        let _ = signal.add_event_listener_with_callback("abort", &resolve);
+    }))
 }
 
-/// A fresh internal Worker→DO request at the given path.
-fn internal_request(path: &str) -> Result<Request> {
-    Request::new(&format!("{INTERNAL_ORIGIN}{path}"), Method::Get)
-}
-
-/// Report an allowed request's completion to the gate.
-async fn report_finish(env: &Env, id: &str, elapsed_ms: f64) -> Result<Response> {
-    let stub = gate_stub(env)?;
-    let mut req = internal_request("/finish")?;
-    {
-        let h = req.headers_mut()?;
-        h.set("x-wg-id", id)?;
-        h.set("x-wg-elapsed", &elapsed_ms.to_string())?;
-    }
-    stub.fetch_with_request(req).await
-}
-
-/// Build the header set forwarded to the origin: a mutable copy of the incoming
-/// headers with `Host` dropped so the runtime sets it from the origin URL.
-fn forwarded_headers(req: &Request) -> Headers {
+/// The visitor's headers without our cookie, which is none of the origin's business.
+fn for_origin(req: &Request) -> Result<Headers> {
     let headers = Headers::new();
     for (name, value) in req.headers().entries() {
-        if name.eq_ignore_ascii_case("host") {
-            continue;
+        match name.as_str() {
+            "host" => {}
+            "cookie" => {
+                let rest = split_cookies(&value).1;
+                if !rest.is_empty() {
+                    headers.set("cookie", &rest)?;
+                }
+            }
+            _ => headers.append(&name, &value)?,
         }
-        // Appending a valid, already-seen header pair cannot fail in practice;
-        // ignore the Result rather than abort forwarding over one odd header.
-        let _ = headers.append(&name, &value);
     }
-    headers
+    Ok(headers)
 }
 
-// ===========================================================================
-// Helpers: configuration & small utilities.
-// ===========================================================================
+fn now() -> f64 {
+    Date::now().as_millis() as f64
+}
 
-/// Read a `[vars]` string, treating missing/empty as absent.
-fn var_string(env: &Env, name: &str) -> Option<String> {
+fn random(into: &mut [u8]) {
+    let bytes = Uint8Array::new_with_length(into.len() as u32);
+    let crypto = Reflect::get(&js_sys::global(), &"crypto".into()).unwrap_or_default();
+    let fill = Reflect::get(&crypto, &"getRandomValues".into()).unwrap_or_default();
+    fill.unchecked_into::<Function>().call1(&crypto, &bytes).expect("Workers have a source of randomness");
+    bytes.copy_to(into);
+}
+
+fn var(env: &Env, name: &str) -> Option<String> {
     env.var(name).ok().map(|v| v.to_string()).filter(|s| !s.is_empty())
 }
 
-/// Build a [`Config`] from environment variables, falling back to the core's
-/// defaults for anything unset. (The core clamps nonsensical values itself.)
-fn config_from_env(env: &Env) -> Config {
-    let mut config = Config::default();
+fn settings(env: &Env) -> Settings {
+    let usual = Limits::default();
+    let number = |name: &str, otherwise: f64, least: f64, most: f64| {
+        let Some(raw) = var(env, name) else { return otherwise };
+        raw.trim().parse().ok().filter(|n| (least..=most).contains(n)).unwrap_or_else(|| {
+            console_error!("{name} must be a number from {least} to {most}, not {raw:?}; using {otherwise}");
+            otherwise
+        })
+    };
+    Settings {
+        limits: Limits {
+            capacity: number("CAPACITY", usual.capacity, 0.1, 100_000.0),
+            target: number("TARGET", usual.target, 0.05, 1.0),
+            strangers: number("STRANGERS", usual.strangers, 0.01, 1.0),
+            ..usual
+        },
+        protect: var(env, "MODE").is_some_and(|m| m.trim().eq_ignore_ascii_case("protect")),
+        open: var(env, "OPEN").map(|list| list.split(',').map(|p| p.trim().to_owned()).collect()).unwrap_or_default(),
+        forget_ms: Some(FORGET_MS),
+        ..Settings::default()
+    }
+}
 
-    if let Some(n) = var_string(env, "CAPACITY").and_then(|v| v.parse().ok()) {
-        config.capacity = n;
-    }
-    if let Some(v) = var_string(env, "MODE") {
-        config.mode = parse_mode(&v);
-    }
-    if let Some(n) = var_string(env, "PATIENCE_MS").and_then(|v| v.parse().ok()) {
-        config.patience_ms = n;
-    }
-    if let Some(n) = var_string(env, "EXPENSIVE_MS").and_then(|v| v.parse().ok()) {
-        config.expensive_ms = n;
-    }
-    if let Some(n) = var_string(env, "COOKIE_TTL_MS").and_then(|v| v.parse().ok()) {
-        config.cookie_ttl_ms = n;
-    }
-    if let Some(name) = var_string(env, "COOKIE_NAME") {
-        config.cookie_name = name;
-    }
-    if let Some(raw) = var_string(env, "OPEN_PATHS") {
-        let paths: Vec<String> = raw
-            .split(',')
-            .map(|s| s.trim().to_string())
-            .filter(|s| !s.is_empty())
-            .collect();
-        if !paths.is_empty() {
-            config.open_paths = paths;
+fn signer(env: &Env) -> Signer {
+    let secret = env.secret("WICKET_SECRET").map(|s| s.to_string()).ok().filter(|s| !s.is_empty()).or_else(|| var(env, "WICKET_SECRET"));
+    match secret {
+        Some(s) => Signer::from_secret(s.as_bytes()),
+        None => {
+            console_error!("WICKET_SECRET is not set, so visitors who have waited will have to wait again when the gate restarts");
+            let mut key = [0; 32];
+            random(&mut key);
+            Signer::new(key)
         }
     }
-
-    config
-}
-
-/// Parse the `MODE` var. Anything that is not clearly "protect" falls back to the
-/// safe default, `observe` (which never blocks) — a first deploy cannot surprise
-/// real users with a 503 unless protection is asked for explicitly.
-fn parse_mode(raw: &str) -> Mode {
-    match raw.trim().to_ascii_lowercase().as_str() {
-        "protect" | "enforce" | "block" => Mode::Protect,
-        _ => Mode::Observe,
-    }
-}
-
-/// The cookie-signing secret, from the `WICKET_SECRET` secret binding (preferred)
-/// or a plaintext var, else a loud insecure fallback.
-fn secret_from_env(env: &Env) -> Vec<u8> {
-    if let Ok(secret) = env.secret("WICKET_SECRET") {
-        let s = secret.to_string();
-        if !s.is_empty() {
-            return s.into_bytes();
-        }
-    }
-    if let Some(s) = var_string(env, "WICKET_SECRET") {
-        return s.into_bytes();
-    }
-    console_error!(
-        "wicketgate: WICKET_SECRET is not set — using an INSECURE built-in development secret. \
-         Set a real one with `wrangler secret put WICKET_SECRET` before production."
-    );
-    DEV_SECRET.to_vec()
-}
-
-/// A 64-bit seed from the runtime's PRNG. Two 32-bit draws of `Math.random`,
-/// which is always available in a Worker and needs no `getrandom` OS shim. (See
-/// [`GateObject::nonce_seed`] for why cryptographic strength is not required.)
-fn random_seed() -> u64 {
-    let hi = (js_sys::Math::random() * (u32::MAX as f64)) as u64;
-    let lo = (js_sys::Math::random() * (u32::MAX as f64)) as u64;
-    (hi << 32) ^ lo
-}
-
-/// Minimal JSON string encoder (escapes `"` and `\`). Route shapes and DO ids
-/// contain no control characters, so this is sufficient for the stats endpoint.
-fn json_string(s: &str) -> String {
-    let mut out = String::with_capacity(s.len() + 2);
-    out.push('"');
-    for c in s.chars() {
-        match c {
-            '"' => out.push_str("\\\""),
-            '\\' => out.push_str("\\\\"),
-            _ => out.push(c),
-        }
-    }
-    out.push('"');
-    out
 }
