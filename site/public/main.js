@@ -115,7 +115,7 @@ all('.code').forEach((box) => {
 const seconds = (s) => (Number.isFinite(s) ? `${s.toFixed(1)} s` : '–');
 const middle = (v) => [...v].sort((a, b) => a - b)[Math.floor(v.length / 2)];
 
-/* The gate itself. engine.wasm holds src/gate.rs and src/cost.rs, unchanged. */
+/* The gate itself. engine.wasm holds wicketgate-core, the engine the proxy runs on. */
 async function live() {
   const { instance } = await WebAssembly.instantiate(await (await fetch('engine.wasm')).arrayBuffer(), {});
   const x = instance.exports;

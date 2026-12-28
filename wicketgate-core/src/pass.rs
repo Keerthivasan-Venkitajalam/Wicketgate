@@ -4,7 +4,10 @@
 //! Both are tied to the browser and to the neighbourhood of the address (/24 or /48), so
 //! one pass cannot be handed to a swarm.
 
-use std::net::IpAddr;
+use alloc::format;
+use alloc::string::String;
+use alloc::vec::Vec;
+use core::net::IpAddr;
 
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
@@ -14,23 +17,28 @@ use sha2::{Digest, Sha256};
 pub const COOKIE: &str = "wicket";
 /// How long a pass is good for.
 pub const PASS_DAYS: u64 = 7;
-const TICKET_S: u64 = 15 * 60;
+pub(crate) const TICKET_S: u64 = 15 * 60;
 const MAC_LEN: usize = 16;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
+    /// Was told to wait.
     Ticket,
+    /// Was let in.
     Pass,
 }
 
+/// What a cookie says.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Token {
     pub kind: Kind,
+    /// A random number that stands for the visitor.
     pub id: u64,
     /// Unix seconds.
     pub issued: u64,
 }
 
+/// Makes the cookies and tells genuine ones from others.
 pub struct Signer {
     key: [u8; 32],
 }
@@ -38,6 +46,11 @@ pub struct Signer {
 impl Signer {
     pub fn new(key: [u8; 32]) -> Self {
         Self { key }
+    }
+
+    /// For hosts whose key is a secret of any length.
+    pub fn from_secret(secret: &[u8]) -> Self {
+        Self::new(Sha256::digest(secret).into())
     }
 
     fn mac(&self, body: &[u8], ip: IpAddr, user_agent: &str) -> Hmac<Sha256> {
@@ -48,6 +61,7 @@ impl Signer {
         m
     }
 
+    /// The cookie's value.
     pub fn seal(&self, t: Token, ip: IpAddr, user_agent: &str) -> String {
         let mut body = Vec::with_capacity(17 + MAC_LEN);
         body.push(match t.kind {
@@ -108,6 +122,7 @@ pub fn split_cookies(header: &str) -> (Option<&str>, String) {
     (ours, rest.join("; "))
 }
 
+/// The `Set-Cookie` header.
 pub fn set_cookie(value: &str, max_age: u64, secure: bool) -> String {
     let secure = if secure { "; Secure" } else { "" };
     format!("{COOKIE}={value}; Path=/; Max-Age={max_age}; HttpOnly; SameSite=Lax{secure}")

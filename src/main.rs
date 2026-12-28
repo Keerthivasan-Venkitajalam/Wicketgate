@@ -3,14 +3,11 @@
 mod bots;
 mod cache;
 mod config;
-mod cost;
 mod decoy;
 mod demo;
 mod engine;
 mod fetch;
-mod gate;
 mod page;
-mod pass;
 mod proxy;
 mod replay;
 mod serve;
@@ -28,6 +25,7 @@ use std::sync::Arc;
 use clap::{Args, Parser, Subcommand};
 use tokio::net::TcpListener;
 use tokio::sync::watch;
+use wicketgate_core::{cost, gate, pass};
 
 use config::{Config, Mode};
 use engine::Engine;

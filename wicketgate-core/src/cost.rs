@@ -4,7 +4,13 @@
 //! Paths are folded into shapes (`/*/*/commit/#`) and each shape keeps an estimate of the
 //! origin time one request takes. Nothing has to be configured.
 
-use std::collections::HashMap;
+use alloc::boxed::Box;
+use alloc::collections::BTreeMap;
+use alloc::format;
+use alloc::string::String;
+use alloc::vec;
+use alloc::vec::Vec;
+use core::cmp::Reverse;
 
 /// Assumed cost of a page nothing is known about yet.
 pub const UNKNOWN_MS: f64 = 50.0;
@@ -20,7 +26,8 @@ type Id = usize;
 
 #[derive(Default)]
 struct Node {
-    children: HashMap<Box<str>, Id>,
+    /// At most a dozen. In order of name, so that ties are always settled the same way.
+    children: BTreeMap<Box<str>, Id>,
     /// Stands for every child not worth naming, once there are too many to name.
     star: Option<Id>,
     /// Requests that passed through this node.
@@ -34,6 +41,7 @@ struct Node {
     anonymous_ms: f64,
 }
 
+/// What each kind of page costs, learned from the requests that finished.
 pub struct CostModel {
     nodes: Vec<Node>,
     free: Vec<Id>,
@@ -58,7 +66,7 @@ impl Default for CostModel {
     }
 }
 
-/// Origin time one request really used, and whether that was measured or guessed.
+/// Works out the origin time one request really used, and whether that is measured or guessed.
 ///
 /// When more requests run than the origin has capacity for, the elapsed time is mostly
 /// waiting. A guess is all that is left then: every page looks about equally slow.
@@ -67,9 +75,11 @@ pub fn service_time(elapsed_ms: f64, bytes: u64, in_flight: f64, capacity: f64) 
     Sample { ms: elapsed_ms / crowding + bytes as f64 / 1_048_576.0 * MS_PER_MB, measured: crowding <= 1.0 }
 }
 
-#[derive(Clone, Copy, Debug)]
+/// What one finished request cost.
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Sample {
     pub ms: f64,
+    /// Taken while the origin was not crowded.
     pub measured: bool,
 }
 
@@ -159,7 +169,7 @@ impl CostModel {
         }
         // Never seen here, but /other/repo/blame/x says a lot about /this/repo/blame/y.
         let mut siblings: Vec<&Id> = node.children.values().collect();
-        siblings.sort_unstable_by_key(|c| std::cmp::Reverse(self.nodes[**c].through));
+        siblings.sort_by_key(|c| Reverse(self.nodes[**c].through));
         for next in siblings.into_iter().take(6) {
             let found = self.search(*next, tail, depth + 1, steps);
             if found.1 > best.1 {
@@ -217,7 +227,7 @@ impl CostModel {
     /// Too many children to name: keep the busy ones, merge the rest into `*`.
     fn fold(&mut self, id: Id) -> Id {
         let keep_from = self.nodes[id].through / 10;
-        let children = std::mem::take(&mut self.nodes[id].children);
+        let children = core::mem::take(&mut self.nodes[id].children);
         let star = self.add();
         for (tok, c) in children {
             // Identifiers and parameters are already folded, so they stay apart.
@@ -232,7 +242,7 @@ impl CostModel {
     }
 
     fn merge(&mut self, into: Id, from: Id) {
-        let old = std::mem::take(&mut self.nodes[from]);
+        let old = core::mem::take(&mut self.nodes[from]);
         self.free.push(from);
         let n = &mut self.nodes[into];
         if old.hits > 0 {
@@ -311,7 +321,7 @@ impl CostModel {
 fn generalise(rows: Vec<Shape>) -> Vec<Shape> {
     let mut rows: Vec<(Vec<String>, Shape)> = rows.into_iter().map(|s| (s.label.split('/').map(String::from).collect(), s)).collect();
     for at in 1..=MAX_DEPTH {
-        let mut groups: HashMap<Vec<String>, Vec<usize>> = HashMap::new();
+        let mut groups: BTreeMap<Vec<String>, Vec<usize>> = BTreeMap::new();
         for (i, (parts, _)) in rows.iter().enumerate() {
             // The last part names the page itself, unless its parent is already "any".
             let replaceable = parts.len() > at + 1 || (parts.len() == at + 1 && at > 1 && (parts[at - 1] == "*" || parts[at] == "*"));
@@ -321,7 +331,7 @@ fn generalise(rows: Vec<Shape>) -> Vec<Shape> {
                 groups.entry(key).or_default().push(i);
             }
         }
-        let mut merged: HashMap<Vec<String>, Shape> = HashMap::new();
+        let mut merged: BTreeMap<Vec<String>, Shape> = BTreeMap::new();
         let mut gone = vec![false; rows.len()];
         let kinds: Vec<Vec<String>> = rows.iter().map(|r| r.0.clone()).collect();
         // Three of a kind make a kind; after that every further one belongs to it.

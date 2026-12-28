@@ -3,13 +3,27 @@ name = "wicketgate-core"
 version = "0.1.0"
 edition = "2024"
 rust-version = "1.95"
-description = "A small, pure-Rust cost-aware gate: no network, no clock, no threads, no randomness — compiles to wasm32-unknown-unknown so it can run on the edge (Cloudflare Workers) or in any JS runtime via WebAssembly."
+description = "The engine inside Wicketgate: learns what each kind of page costs a site and rations the site's time. Pure code without clock, network or threads, so it also runs as WebAssembly."
 license = "MIT"
 repository = "https://github.com/Keerthivasan-Venkitajalam/Wicketgate"
-keywords = ["rate-limiting", "wasm", "edge", "crawler", "no-std"]
-categories = ["wasm", "web-programming", "algorithms"]
+keywords = ["rate-limiting", "crawler", "wasm", "edge", "no-std"]
+categories = ["wasm", "web-programming", "algorithms", "no-std"]
+
+[features]
+default = ["std"]
+std = []
+# One square root, for targets without std.
+libm = ["dep:libm"]
+# Lanes by name, for the proxy's dashboard.
+serde = ["dep:serde"]
 
 [dependencies]
-# Both compile cleanly to wasm32-unknown-unknown and pull in no OS/getrandom.
+base64 = { version = "0.23.1", default-features = false, features = ["alloc"] }
 hmac = "0.13.0"
-sha2 = "0.11.3"
+libm = { version = "0.2.15", optional = true }
+serde = { version = "1.0.230", default-features = false, features = ["derive"], optional = true }
+sha2 = { version = "0.11.3", default-features = false }
+
+[dev-dependencies]
+proptest = { version = "1.9.0", default-features = false, features = ["std"] }
+serde_json = { version = "1.0.157", features = ["float_roundtrip"] }

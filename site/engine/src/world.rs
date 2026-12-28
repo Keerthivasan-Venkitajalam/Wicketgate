@@ -1,11 +1,11 @@
 //! A small site, a crawler swarm and a few people, on a clock that only moves when told to.
 //!
-//! This follows `src/demo.rs`, `src/slots.rs` and the visitor part of `src/engine.rs` step by
-//! step. The decisions come from `crate::gate` and the costs from `crate::cost`, which are the
-//! proxy's own files.
+//! This follows `src/demo.rs`, `src/slots.rs` and the engine of `wicketgate_core` step by step.
+//! The decisions and the costs come from that crate, which the proxy uses too.
 
-use crate::cost::{CostModel, service_time};
-use crate::gate::{Gate, LIGHT_MS, Lane, Limits, Request, Verdict};
+use wicketgate_core::cost::{CostModel, service_time};
+use wicketgate_core::gate::{Gate, LIGHT_MS, Lane, Limits, Request, Verdict};
+use wicketgate_core::line::{hold_ms, urgency};
 
 const WORKERS: usize = 2;
 /// People give up after this long, crawlers a little sooner.
@@ -77,22 +77,6 @@ fn cost_of(path: &str) -> u64 {
     } else {
         60
     }
-}
-
-/// From `src/slots.rs`, which needs Tokio and cannot come along.
-fn urgency(lane: Lane) -> f64 {
-    match lane {
-        Lane::Open | Lane::Regular => 1.0,
-        Lane::Newcomer => 2.0,
-        Lane::Search | Lane::Assistant => 3.0,
-        Lane::Stranger => 4.0,
-        Lane::Collector | Lane::Impostor => 8.0,
-    }
-}
-
-/// How long one request may hold its slot, also from `src/slots.rs`.
-fn hold_ms(cost_ms: f64) -> u64 {
-    (cost_ms * 3.0).clamp(1000.0, 8000.0) as u64
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -305,7 +289,7 @@ impl World {
                 Place::Queue if cost_of(&j.path) == 0 => 0,
                 _ => u64::MAX,
             };
-            if j.holding { done.min(j.begun + hold_ms(j.expected_ms)) } else { done }
+            if j.holding { done.min(j.begun + hold_ms(j.expected_ms) as u64) } else { done }
         });
         let new =
             if self.open { self.bot_due.min(if self.crowd.crawlers_per_s > 0.0 { self.due.ceil() as u64 } else { u64::MAX }) } else { u64::MAX };
@@ -459,7 +443,7 @@ impl World {
                 self.finish(n);
                 continue;
             }
-            if j.holding && self.now >= j.begun + hold_ms(j.expected_ms) {
+            if j.holding && self.now >= j.begun + hold_ms(j.expected_ms) as u64 {
                 self.jobs[n].holding = false;
                 self.working -= 1;
             }

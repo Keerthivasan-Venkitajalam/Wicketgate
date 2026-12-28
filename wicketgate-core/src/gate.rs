@@ -6,13 +6,13 @@
 //! requests from the least known visitors stop first, and people already browsing stop last.
 //! Nobody is judged by address or browser name, because both are free to change.
 
-use std::collections::HashMap;
+use alloc::collections::BTreeMap;
 
-use serde::Serialize;
+use crate::math;
 
 /// Who is asking, most trusted first.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize)]
-#[serde(rename_all = "lowercase")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize), serde(rename_all = "lowercase"))]
 pub enum Lane {
     /// Paths the owner always lets through (git, feeds, health checks).
     Open,
@@ -35,6 +35,11 @@ pub enum Lane {
 impl Lane {
     pub const ALL: [Self; 8] =
         [Self::Open, Self::Regular, Self::Newcomer, Self::Search, Self::Assistant, Self::Stranger, Self::Collector, Self::Impostor];
+
+    /// The lane a name stands for.
+    pub fn named(name: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|l| l.name() == name)
+    }
 
     pub fn name(self) -> &'static str {
         match self {
@@ -75,8 +80,10 @@ impl Lane {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+/// What the gate says to one request.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Verdict {
+    /// Now.
     Admit,
     /// Not now: come back in this many seconds.
     Wait(u32),
@@ -84,7 +91,8 @@ pub enum Verdict {
     Refuse,
 }
 
-#[derive(Clone, Copy, Debug)]
+/// What the origin can do, and how that is shared out.
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Limits {
     /// How many requests the origin can work on at once.
     pub capacity: f64,
@@ -162,6 +170,8 @@ struct Visitor {
     served: bool,
 }
 
+/// One request, as far as the decision needs to know it.
+#[derive(Clone, Copy, Debug)]
 pub struct Request {
     /// Seconds on any steady clock.
     pub now: f64,
@@ -175,12 +185,13 @@ pub struct Request {
     pub backlog_ms: f64,
 }
 
+/// The budget: who may use the origin's time now, and who has to wait.
 pub struct Gate {
     limits: Limits,
     origin: Bucket,
     strangers: Bucket,
     collectors: Bucket,
-    visitors: HashMap<u64, Visitor>,
+    visitors: BTreeMap<u64, Visitor>,
 }
 
 impl Gate {
@@ -191,10 +202,11 @@ impl Gate {
             origin: Bucket::new(per_s, now),
             strangers: Bucket::new(per_s * limits.strangers, now),
             collectors: Bucket::new(per_s * limits.collectors, now),
-            visitors: HashMap::new(),
+            visitors: BTreeMap::new(),
         }
     }
 
+    /// Lets one request in and charges it, or says how long to wait.
     pub fn decide(&mut self, r: &Request) -> Verdict {
         self.origin.refill(r.now);
         self.strangers.refill(r.now);
@@ -202,7 +214,7 @@ impl Gate {
         let cost = r.cost_ms.max(0.1);
         // Cost comes before trust. The dearer a page, the fuller the bucket has to be, so the
         // level settles where heavy pages stop and light ones, even from strangers, still fit.
-        let heavy = 0.35 * (cost / 1500.0).min(1.0).sqrt();
+        let heavy = 0.35 * math::sqrt((cost / 1500.0).min(1.0));
         let lane = |l: Lane| l.reserve() * (cost / 300.0).min(1.0) + heavy;
 
         let mut since = r.now;
@@ -240,7 +252,7 @@ impl Gate {
             if let Some(me) = r.visitor.and_then(|v| self.visitors.get_mut(&v)) {
                 me.held = Some((since, r.now));
             }
-            return Verdict::Wait(wait.clamp(1.0, 60.0).ceil() as u32);
+            return Verdict::Wait(math::ceil(wait.clamp(1.0, 60.0)));
         }
         self.origin.take(cost);
         match r.lane {
@@ -279,7 +291,7 @@ impl Gate {
     /// Corrects the bucket once the real cost is known.
     pub fn settle(&mut self, lane: Lane, expected_ms: f64, actual_ms: f64) {
         let extra = actual_ms - expected_ms.max(0.1);
-        for b in std::iter::once(&mut self.origin).chain(match lane {
+        for b in core::iter::once(&mut self.origin).chain(match lane {
             Lane::Stranger => Some(&mut self.strangers),
             Lane::Collector => Some(&mut self.collectors),
             _ => None,
