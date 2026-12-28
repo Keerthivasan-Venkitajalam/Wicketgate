@@ -6,7 +6,7 @@
 
 One Rust program that learns what each page costs your server and makes the expensive ones take turns — so people keep browsing while crawlers get the time that is left over. No CAPTCHA, no JavaScript, no account, no cloud.
 
-[![version](https://img.shields.io/badge/version-0.1.0-blue?style=for-the-badge)](CHANGELOG.md)
+[![version](https://img.shields.io/badge/version-0.2.0-blue?style=for-the-badge)](CHANGELOG.md)
 [![license](https://img.shields.io/badge/license-MIT-green?style=for-the-badge)](LICENSE)
 [![Rust](https://img.shields.io/badge/Rust-1.95%2B-CE422B?style=for-the-badge&logo=rust&logoColor=white)](https://www.rust-lang.org/)
 [![Docker](https://img.shields.io/badge/Docker-distroless-2496ED?style=for-the-badge&logo=docker&logoColor=white)](Dockerfile)
@@ -46,7 +46,7 @@ cargo install --git https://github.com/Keerthivasan-Venkitajalam/Wicketgate
 wicketgate demo
 ```
 
-Or take a ready-made program for Linux, Windows or a Mac with Apple silicon from the [releases page](https://github.com/Keerthivasan-Venkitajalam/Wicketgate/releases), or the container image `ghcr.io/keerthivasan-venkitajalam/wicketgate:0.1.0`.
+Or take a ready-made program for Linux, Windows or a Mac with Apple silicon from the [releases page](https://github.com/Keerthivasan-Venkitajalam/Wicketgate/releases), or the container image `ghcr.io/keerthivasan-venkitajalam/wicketgate:0.2.0`.
 
 The demo runs on your computer only: a site that can work on two pages at once, a crawler that uses a new address for every request, and eight simulated people. Watch it at <http://127.0.0.1:9180>.
 

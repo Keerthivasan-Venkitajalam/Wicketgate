@@ -1,6 +1,6 @@
 [package]
 name = "wicketgate-wasm"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 rust-version = "1.95"
 description = "The engine of Wicketgate compiled to WebAssembly, for Node, Deno, Bun and browsers."

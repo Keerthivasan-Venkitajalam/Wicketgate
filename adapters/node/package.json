@@ -1,6 +1,6 @@
 {
   "name": "@wicketgate/node",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Wicketgate inside a Node app: the proxy's engine as Express, Fastify, Koa or node:http middleware. Learns what each page costs, and lets people read on while crawlers wait.",
   "keywords": [
     "rate-limit",

@@ -3,7 +3,7 @@ members = ["wicketgate-audit", "courier", "wicketgate-web", "wicketgate-core", "
 
 [package]
 name = "wicketgate"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 rust-version = "1.95"
 description = "A gate for small sites under crawler load: learns what each page costs and makes the expensive ones take turns. No CAPTCHA, no JavaScript."

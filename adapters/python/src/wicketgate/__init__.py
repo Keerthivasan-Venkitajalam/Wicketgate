@@ -16,7 +16,7 @@ from ._door import Door
 from ._gate import LANES, Limits
 from ._pass import Signer
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 __all__ = ["LANES", "__version__"]
 
 
