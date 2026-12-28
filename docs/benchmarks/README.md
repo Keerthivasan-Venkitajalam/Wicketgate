@@ -141,7 +141,7 @@ observing. The raw files are in [`adapters/`](adapters/).
 - **They do about what the proxy does.** Between most rows the difference is no larger than between
   three runs of the same program. The exception is WSGI under Overload, where people opened fewer pages
   than with the proxy in every run.
-- **The Cloudflare row was not measured on Cloudflare.** It is the Worker in `workerd` 1.20261223, the
+- **The Cloudflare row was not measured on Cloudflare.** It is the Worker in `workerd` 1.20261217, the
   program Cloudflare runs Workers in, on the same laptop as everything else. The way between a visitor,
   the Worker, the object that decides and your site is missing from these times.
 - **WSGI, and `workerd` on Windows, do not notice visitors who leave,** so the site goes on working for
