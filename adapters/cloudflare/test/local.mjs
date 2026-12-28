@@ -14,6 +14,8 @@ export async function start(vars, options = {}) {
       log: new Log(LogLevel.ERROR),
       host: '127.0.0.1',
       port: 0,
+      // Nothing is asked of Cloudflare.
+      cf: false,
       rootPath: build,
       modulesRoot: build,
       modules: files.map((path) => ({ type: path.endsWith('.wasm') ? 'CompiledWasm' : 'ESModule', path })),
